@@ -124,6 +124,7 @@
         }
         if (
             target.closest(
+                '[data-act-verdict-option], [data-add-assignee], [data-remove-assignee], ' +
                 '[data-add-root-analysis], [data-add-corrective-action], [data-remove-root-analysis], [data-remove-corrective-action]',
             )
         ) {

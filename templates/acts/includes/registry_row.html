@@ -1,0 +1,13 @@
+<tr data-act-row="{{ act.pk }}" data-row-url="{% url 'acts:detail' act.pk %}">
+    <td><a class="table-link" href="{% url 'acts:detail' act.pk %}">{{ act.number|default:'б/н' }}</a></td>
+    <td class="act-registry-date">{% if scope == 'archive' %}{{ act.approved_at|date:'d.m.Y' }}{% else %}{{ act.created_at|date:'d.m.Y' }}{% endif %}</td>
+    <td class="act-registry-type">{{ act.get_act_type_display }}</td>
+    <td>{% if act.customer %}<span class="user-text text-clamp-1" title="{{ act.customer }}">{{ act.customer }}</span>{% else %}—{% endif %}</td>
+    <td class="act-registry-product">
+        <span>{{ act.nomenclature|default:'—' }}</span>
+        <button class="act-preview-button" type="button" data-act-preview-button hidden aria-pressed="false"
+                aria-label="Быстрый просмотр акта {{ act.number|default:'б/н' }} — {{ act.nomenclature }}">Быстрый просмотр</button>
+    </td>
+    <td class="act-registry-status">{% include 'acts/includes/status_badge.html' with status=act.status %}</td>
+    <td class="act-registry-due">{% if act.due_date %}{% include 'includes/due_date.html' with date=act.due_date done=act.status.is_final %}{% else %}—{% endif %}</td>
+</tr>

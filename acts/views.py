@@ -1,7 +1,9 @@
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
+from django.core.paginator import Paginator
 from django.db import transaction
 from django.forms.utils import ErrorList
 from django.http import FileResponse, Http404, JsonResponse
@@ -73,13 +75,29 @@ from .workshops import client_config as workshop_client_config
 from .workshops import get_profile as get_workshop_profile
 
 
+def _act_registry_page(state, params):
+    """Paginate authorized results only. Export uses the complete filtered queryset."""
+    acts = state['acts'] if state['sort'] else state['acts'].order_by('-created_at', '-pk')
+    page = Paginator(acts, 30).get_page(params.get('page'))
+    grouped = params.get('layout') == 'stage' or (
+        not state['sort'] and params.get('layout') != 'flat'
+    )
+    groups = {}
+    for act in page:
+        act.preview_route = build_route_steps(act)
+        label = (act.status_id, act.workflow_status_label) if grouped else (None, '')
+        groups.setdefault(label, []).append(act)
+    return {**state, 'acts': page.object_list, 'act_page': page,
+            'act_groups': groups, 'grouped_by_stage': grouped}
+
+
 @login_required
 def act_list(request):
     state = build_act_list_state(request.user, request.GET)
     if request.GET.get('export') == 'xlsx':
         return _export_act_registry(state)
     return render(request, 'acts/list.html', {
-        'active_page': 'acts', 'header_title': 'Акты', **state,
+        'active_page': 'acts', 'header_title': 'Акты', **_act_registry_page(state, request.GET),
     })
 
 
@@ -117,7 +135,7 @@ def act_list_fragment(request):
     The scope and every filter are re-evaluated server-side for `request.user`;
     no user parameter is accepted and a GET never changes anything.
     """
-    state = build_act_list_state(request.user, request.GET)
+    state = _act_registry_page(build_act_list_state(request.user, request.GET), request.GET)
     return _fragment_response(
         {
             'kpis_html': render_to_string(
@@ -126,7 +144,7 @@ def act_list_fragment(request):
             'results_html': render_to_string(
                 'acts/includes/registry_results.html', state, request=request
             ),
-            'act_ids': list(state['acts'].values_list('pk', flat=True)),
+            'act_ids': [act.pk for act in state['acts']],
         }
     )
 
@@ -190,7 +208,8 @@ def act_history_fragment(request, pk):
             # refresh.
             'html': render_to_string(
                 'acts/includes/history_timeline.html',
-                {'act': act, 'history_groups': group_history_events(history_events)},
+                {'act': act, 'history_groups': group_history_events(history_events),
+                 'combined_to': workshops.uses_combined_to(act)},
                 request=request,
             )
         }
@@ -1046,6 +1065,7 @@ def _get_act_detail_context(
         'header_title': '',
         'act': act,
         'combined_to': combined,
+        'act_post_field_limit': settings.DATA_UPLOAD_MAX_NUMBER_FIELDS,
         'decision_label': 'Решение ТО' if combined else 'Решение КО',
         'decision_comment_label': 'Комментарий ТО' if combined else 'Комментарий КО',
         'analysis_label': 'Проработка ТО' if combined else 'Анализ ТО',

@@ -1,9 +1,9 @@
 {% extends 'base.html' %}
-{% load registry %}
+{% load registry static %}
+
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/act_workspace.css' %}?v=1">{% endblock %}
 
 {% block title %}Акты · Экосистема качества{% endblock %}
-
-{% block content_class %}page-container--fill{% endblock %}
 
 {% block content %}
 {% comment %}
@@ -31,7 +31,7 @@ The registry container: only the KPI and results contents are replaced by a
 live refresh, and the client re-sends the page's own query string so scope,
 filters and search survive.
 {% endcomment %}
-<div class="fill-region" data-live-act-registry data-fragment-url="{% url 'acts:list_fragment' %}">
+<div class="fill-region act-registry" data-live-act-registry data-fragment-url="{% url 'acts:list_fragment' %}">
 <section class="act-kpi-grid" aria-label="Показатели актов" data-live-act-registry-kpis>
     {% include 'acts/includes/registry_kpis.html' %}
 </section>
@@ -44,6 +44,7 @@ filters and search survive.
 
 <form class="filter-form act-filter-panel" method="get" data-registry-filter>
     <input type="hidden" name="scope" value="{{ scope }}">
+    {% if request.GET.layout == "flat" or request.GET.layout == "stage" %}<input type="hidden" name="layout" value="{{ request.GET.layout }}">{% endif %}
     {% if sort %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
     <label>
         <span>Поиск</span>
@@ -82,7 +83,7 @@ filters and search survive.
     <a class="link-button link-button--secondary" href="{% query_with export='xlsx' %}" title="Выгрузить список в Excel" download>Excel</a>
 </form>
 
-<div class="fill-region" data-live-act-registry-results>
+<div class="fill-region act-registry" data-live-act-registry-results>
     {% include 'acts/includes/registry_results.html' %}
 </div>
 </div>
@@ -99,3 +100,5 @@ filters and search survive.
     </section>
 {% endif %}
 {% endblock %}
+
+{% block scripts %}<script src="{% static 'js/act_registry.js' %}?v=1"></script>{% endblock %}

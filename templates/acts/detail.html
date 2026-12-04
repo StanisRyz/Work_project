@@ -1,6 +1,8 @@
 {% extends 'base.html' %}
 {% load static %}
 
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/act_workspace.css' %}?v=1">{% endblock %}
+
 {% block title %}{{ act.number|default:'Акт б/н' }} · Акты{% endblock %}
 
 {% block content %}
@@ -26,7 +28,7 @@ scrolled. The live summary container
 holds both the heading and the panel and is `display: contents`, so a live
 replacement keeps the grid as it is. Below 1280px it is one column.
 {% endcomment %}
-<div class="act-page">
+<div class="act-page act-page--workspace">
 {% comment %}
 Read-only: number, status badge, facts and route. Replaced live on
 act.updated and act.status_changed.
@@ -98,6 +100,7 @@ height, its feed scrolling inside it and its form always at the foot.
 {# Видимость блока анализа в карточке дефекта. Регистрируется в том же реестре, #}
 {# что и остальные инициализаторы ниже, поэтому переживает замену фрагмента.    #}
 <script src="{% static 'js/ko_decision_form.js' %}?v=20260909-1"></script>
+<script src="{% static 'js/act_workspaces.js' %}?v=1"></script>
 <script>
 // Registered instead of bound directly: after a live replacement of the work
 // tab the very same initialiser re-wires the new markup, and `claim()` keeps
@@ -458,6 +461,7 @@ window.qualityFragments.register('toAnalysisForm', (root) => {
     }
     renumber();
 });
+window.installActWorkspaces();
 document.addEventListener('DOMContentLoaded', () => window.qualityFragments.reinitialise(document));
 </script>
 {% endblock %}

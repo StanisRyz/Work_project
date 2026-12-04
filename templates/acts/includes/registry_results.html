@@ -1,56 +1,76 @@
-{% load registry %}
-{% comment %}
-Registry results only: the table with its rows, or the matching empty state.
-The scope tabs and the filter form stay outside, so a live refresh never
-replaces a control the user may be typing into.
-{% endcomment %}
+{% load registry people %}
 {% if not has_visible_acts %}
     {% include 'acts/includes/empty_state.html' with title='Акты недоступны' message='Для текущей роли нет актов на проработке.' %}
-{% elif has_filters and not acts %}
+{% elif not acts %}
     {% include 'acts/includes/empty_state.html' with title='По фильтрам ничего не найдено' message='Измените параметры поиска или сбросьте фильтры.' %}
 {% else %}
-    <section class="table-card act-table-card">
-        <table class="data-table">
-            <thead>
-                <tr>
-                    {% comment %}Sort links rewrite only `sort`: scope, filters and search stay in the query string.{% endcomment %}
-                    {% sortable_th 'Номер' 'number' sort %}
-                    {% if scope == 'archive' %}{% sortable_th 'Дата архивации' 'date' sort %}{% else %}{% sortable_th 'Дата создания' 'date' sort %}{% endif %}
-                    <th>Тип</th>
-                    {% sortable_th 'Заказчик' 'customer' sort %}
-                    {% comment %}The same column the Excel export already carries: the product is how an act is recognised on the shop floor.{% endcomment %}
-                    <th>Наименование продукции</th>
-                    {% sortable_th 'Статус' 'status' sort %}
-                    {% sortable_th 'Срок' 'due' sort %}
-                </tr>
-            </thead>
-            <tbody>
-                {% for act in acts %}
-                    {# Whole-row navigation: `static/js/clickable_rows.js`. #}
-                    <tr data-act-row="{{ act.pk }}" data-row-url="{% url 'acts:detail' act.pk %}">
-                        <td><a class="table-link" href="{% url 'acts:detail' act.pk %}">{{ act.number|default:'б/н' }}</a></td>
-                        <td>
-                            {% if scope == 'archive' %}
-                                {{ act.approved_at|date:'d.m.Y' }}
-                            {% else %}
-                                {{ act.created_at|date:'d.m.Y' }}
-                            {% endif %}
-                        </td>
-                        <td>{{ act.get_act_type_display }}</td>
-                        {# Free text typed on the act: one line here, the whole name on hover and on the act page. #}
-                        <td>{% if act.customer %}<span class="user-text text-clamp-1" title="{{ act.customer }}">{{ act.customer }}</span>{% else %}—{% endif %}</td>
-                        <td>{% if act.nomenclature %}<span class="user-text text-clamp-1" title="{{ act.nomenclature }}">{{ act.nomenclature }}</span>{% else %}—{% endif %}</td>
-                        <td>{% include 'acts/includes/status_badge.html' with status=act.status %}</td>
-                        <td>
-                            {% if act.due_date %}
-                                {% include 'includes/due_date.html' with date=act.due_date done=act.status.is_final %}
-                            {% else %}
-                                —
-                            {% endif %}
-                        </td>
-                    </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </section>
+    <div class="act-registry-results" data-act-results>
+        <div class="act-registry-order">
+            <span>Акты · {{ act_page.paginator.count }}</span>
+            {% if grouped_by_stage %}
+                <a href="{% query_with layout='flat' page=act_page.number %}">Единый список</a>
+            {% else %}
+                <a href="{% query_with layout='stage' page=act_page.number %}">По этапам</a>
+            {% endif %}
+        </div>
+        <div class="act-registry-layout">
+            <div>
+                <section class="table-card act-table-card">
+                    <table class="data-table">
+                        <thead><tr>
+                            {% sortable_th 'Номер' 'number' sort %}
+                            {% if scope == 'archive' %}{% sortable_th 'Дата архивации' 'date' sort %}{% else %}{% sortable_th 'Дата создания' 'date' sort %}{% endif %}
+                            <th>Тип</th>
+                            {% sortable_th 'Заказчик' 'customer' sort %}
+                            <th>Наименование продукции</th>
+                            {% sortable_th 'Статус' 'status' sort %}
+                            {% sortable_th 'Срок' 'due' sort %}
+                        </tr></thead>
+                        {% for group, rows in act_groups.items %}
+                            <tbody>
+                                {% if group.1 %}<tr class="act-registry-stage"><th colspan="7"><span data-act-stage-title>{{ group.1 }}</span><button type="button" data-act-stage-toggle hidden aria-expanded="true">{{ group.1 }}</button> <span>{{ rows|length }} на странице</span></th></tr>{% endif %}
+                                {% for act in rows %}
+                                    {% include 'acts/includes/registry_row.html' %}
+                                {% endfor %}
+                            </tbody>
+                        {% endfor %}
+                    </table>
+                </section>
+                {% if act_page.has_other_pages %}
+                    <nav class="act-registry-pages" aria-label="Страницы актов">
+                        {% if act_page.has_previous %}<a href="{% query_with page=act_page.previous_page_number %}" rel="prev">Назад</a>{% endif %}
+                        <span>Страница {{ act_page.number }} из {{ act_page.paginator.num_pages }}</span>
+                        {% if act_page.has_next %}<a href="{% query_with page=act_page.next_page_number %}" rel="next">Далее</a>{% endif %}
+                    </nav>
+                {% endif %}
+            </div>
+            <dialog class="act-quick-view" data-act-quick aria-label="Быстрый просмотр акта">
+                <button type="button" class="link-button link-button--secondary" data-act-quick-close>Закрыть</button>
+                <div data-act-quick-content></div>
+            </dialog>
+        </div>
+        {% for act in acts %}
+            <template data-act-preview="{{ act.pk }}">
+                <p class="act-quick-stage">{{ act.workflow_status_label }} · {{ act.get_act_type_display }}</p>
+                <h2>{{ act.nomenclature|default:act.number }}</h2>
+                <ol class="act-quick-route" aria-label="Этапы акта">
+                    {% for step in act.preview_route %}
+                        <li{% if step.state == 'current' %} aria-current="step"{% endif %}>{{ step.name }}</li>
+                    {% endfor %}
+                </ol>
+                <dl>
+                    <dt>Номер</dt><dd>{{ act.number|default:'б/н' }}</dd>
+                    <dt>Заказчик</dt><dd>{{ act.customer|default:'—' }}</dd>
+                    <dt>Создал</dt><dd>{{ act.created_by|person_name }}, {{ act.created_at|date:'d.m.Y' }}</dd>
+                    {% if scope == 'archive' %}
+                        <dt>Архивирован</dt><dd>{{ act.approved_at|date:'d.m.Y'|default:'—' }}</dd>
+                    {% else %}
+                        <dt>Срок</dt><dd>{% if act.due_date %}{% include 'includes/due_date.html' with date=act.due_date done=act.status.is_final %}{% else %}—{% endif %}</dd>
+                    {% endif %}
+                    <dt>Дефекты</dt><dd>{{ act.defects_total }}</dd>
+                </dl>
+                <a class="link-button" href="{% url 'acts:detail' act.pk %}">Открыть акт</a>
+            </template>
+        {% endfor %}
+    </div>
 {% endif %}

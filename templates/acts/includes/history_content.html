@@ -27,7 +27,7 @@
                                     {% endif %}
                                 </span>
                                 <div class="history-event__content">
-                                    <strong>{{ event.get_event_type_display }}</strong>
+                                    <strong>{% if combined_to and event.event_type == "KO_DECISION_APPLIED" %}Решение ТО внесено{% elif combined_to and event.event_type == "TO_ANALYSIS_APPLIED" %}Проработка ТО внесена{% else %}{{ event.get_event_type_display }}{% endif %}</strong>
                                     {% if event.from_status or event.to_status %}
                                         <span class="history-event__transition">{{ event.from_status|default:'—' }} → {{ event.to_status|default:'—' }}</span>
                                     {% endif %}

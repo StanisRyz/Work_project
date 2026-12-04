@@ -480,6 +480,25 @@ class ActViewTests(TestCase):
         row = response.content.decode().split(f'data-act-row="{unnamed.pk}"', 1)[1].split('</tr>', 1)[0]
         self.assertIn('<td>—</td>', row)
 
+    def test_registry_paginates_the_same_filtered_acts_in_page_and_fragment(self):
+        for index in range(32):
+            self._create_act(self.status_created, nomenclature=f'PAGE-{index:02}')
+        self._create_act(self.status_created, nomenclature='OTHER')
+        self.client.force_login(self.otk_user)
+        params = {'search': 'PAGE-', 'page': '2', 'sort': 'date'}
+
+        page = self.client.get(reverse('acts:list'), params)
+        fragment = self.client.get(reverse('acts:list_fragment'), params).json()
+
+        self.assertEqual(page.context['act_page'].paginator.count, 32)
+        self.assertEqual(len(fragment['act_ids']), 2)
+        self.assertEqual(fragment['act_ids'], [act.pk for act in page.context['acts']])
+        self.assertContains(page, 'search=PAGE-&amp;sort=date&amp;page=1')
+        self.assertNotContains(page, 'data-act-stage-toggle')
+        grouped = self.client.get(reverse('acts:list'), {**params, 'layout': 'stage'})
+        self.assertContains(grouped, 'data-act-stage-toggle')
+        self.assertEqual([act.pk for act in grouped.context['acts']], fragment['act_ids'])
+
     def test_registry_ignores_removed_operation_query_parameter(self):
         visible = self._create_act(self.status_created, party_number='P-VISIBLE')
         self.client.force_login(self.otk_user)

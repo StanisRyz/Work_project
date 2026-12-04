@@ -1,0 +1,79 @@
+(() => {
+    function initialise(scope) {
+        const results = scope.querySelector('[data-act-results]');
+        if (!window.qualityFragments.claim(results)) return;
+        const dialog = results.querySelector('[data-act-quick]');
+        const close = dialog.querySelector('[data-act-quick-close]');
+        const content = dialog.querySelector('[data-act-quick-content]');
+        const narrow = matchMedia('(max-width: 1120px)');
+        const templates = new Map(
+            [...results.querySelectorAll('[data-act-preview]')].map(template => [template.dataset.actPreview, template])
+        );
+        let trigger;
+        function position() {
+            if (!trigger) return;
+            if (dialog.open) dialog.close();
+            if (narrow.matches) {
+                dialog.showModal();
+                close.focus();
+            } else {
+                dialog.show();
+                trigger.focus({ preventScroll: true });
+            }
+        }
+        function dismiss() {
+            if (!trigger) return;
+            trigger.setAttribute('aria-pressed', 'false');
+            trigger.closest('tr').classList.remove('act-row-selected');
+            dialog.close();
+            results.classList.remove('has-act-preview');
+            content.replaceChildren();
+            trigger.focus({ preventScroll: true });
+            trigger = null;
+        }
+        for (const toggle of results.querySelectorAll('[data-act-stage-toggle]')) {
+            const body = toggle.closest('tbody');
+            toggle.hidden = false;
+            body.querySelector('[data-act-stage-title]').hidden = true;
+            toggle.addEventListener('click', () => {
+                const expanded = toggle.getAttribute('aria-expanded') === 'true';
+                if (expanded && body.contains(trigger)) dismiss();
+                toggle.setAttribute('aria-expanded', String(!expanded));
+                for (const row of body.querySelectorAll('[data-act-row]')) row.hidden = expanded;
+            });
+        }
+        for (const button of results.querySelectorAll('[data-act-preview-button]')) button.hidden = false;
+        results.addEventListener('click', event => {
+            const button = event.target.closest('[data-act-preview-button]');
+            if (!button) return;
+            const row = button.closest('[data-act-row]');
+            if (trigger === button) {
+                dismiss();
+                return;
+            }
+            if (trigger) dismiss();
+            trigger = button;
+            button.setAttribute('aria-pressed', 'true');
+            row.classList.add('act-row-selected');
+            content.replaceChildren(templates.get(row.dataset.actRow).content.cloneNode(true));
+            results.classList.add('has-act-preview');
+            position();
+        });
+        close.addEventListener('click', dismiss);
+        dialog.addEventListener('cancel', event => { event.preventDefault(); dismiss(); });
+        dialog.addEventListener('click', event => { if (event.target === dialog && narrow.matches) dismiss(); });
+        results.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && trigger) { event.preventDefault(); dismiss(); }
+        });
+        // A fragment can replace this entire registry. The signal keeps no
+        // references to detached panels from earlier refreshes.
+        narrow.addEventListener('change', position);
+        document.addEventListener('quality:fragment-updated', function release() {
+            if (results.isConnected) return;
+            narrow.removeEventListener('change', position);
+            document.removeEventListener('quality:fragment-updated', release);
+        });
+    }
+    window.qualityFragments.register('actRegistryPreview', initialise);
+    document.addEventListener('DOMContentLoaded', () => initialise(document));
+})();
