@@ -27,6 +27,9 @@
             }
             // Only the results are swapped: the tabs and the filter form stay
             // untouched, so focus, typing and scroll position survive.
+            // The quick view keeps the selected task only if the new,
+            // authorized result set still contains it.
+            document.dispatchEvent(new CustomEvent('quality:task-results-replacing', { detail: { root: container } }));
             container.innerHTML = payload.results_html;
             if (window.qualityFragments) {
                 window.qualityFragments.reinitialise(container);

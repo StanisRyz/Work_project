@@ -3,17 +3,17 @@
 
 {% block title %}{% if is_edit %}Редактирование акта{% else %}Создание акта{% endif %} · Экосистема качества{% endblock %}
 
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/act_editor.css' %}?v=1">{% endblock %}
+
 {% block content %}
-<div class="act-form-page">
-    <header class="act-form-page__header">
-        <a class="act-form-page__back" href="{% if is_edit %}{% url 'acts:detail' act.pk %}?tab=work{% else %}{% url 'acts:list' %}{% endif %}" aria-label="Вернуться назад">
-            <svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M19 12H5M11 18l-6-6 6-6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/></svg>
-        </a>
-        <div>
-            <h1>{% if is_edit %}Редактирование акта{% else %}Создание акта{% endif %}</h1>
-            <p>Операционный контроль</p>
-        </div>
-    </header>
+<div class="act-form-page act-editor">
+    {% if is_edit %}
+        {% url 'acts:detail' act.pk as back_url %}
+        {% include 'acts/includes/editor_heading.html' with back_url=back_url heading='Редактирование акта' reference=act.number back_query='?tab=work' %}
+    {% else %}
+        {% url 'acts:list' as back_url %}
+        {% include 'acts/includes/editor_heading.html' with back_url=back_url heading='Создание акта' %}
+    {% endif %}
 
     {% comment %}
     The same object-page layout as the act itself: the form's sections on the
@@ -47,14 +47,9 @@
             {% endcomment %}
             {{ workshop_profiles|json_script:"defect-workshop-profiles" }}
             {{ workshop_routes|json_script:"defect-workshop-routes" }}
-            <div class="act-defect-section__heading">
-                <div>
-                    <div class="act-defect-section__title-row">
-                        <h2>Дефекты</h2>
-                        <span class="act-defect-count" data-defect-count>1 дефект</span>
-                    </div>
-                    <p>Заполните сведения о выявленном несоответствии.</p>
-                </div>
+            <div class="act-defect-section__title-row">
+                <h2>Дефекты</h2>
+                <span class="act-defect-count" data-defect-count>1 дефект</span>
             </div>
             {{ defect_formset.management_form }}
             <div class="defect-form-list" data-defect-form-list>

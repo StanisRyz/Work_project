@@ -9,6 +9,7 @@ from .models import RETIRED_ROLES, Department, RoleSubstitution, UserProfile
 
 @admin.register(Department)
 class DepartmentAdmin(admin.ModelAdmin):
+    change_form_template = "admin/quality_reference_form.html"
     list_display = ('name', 'code', 'is_active', 'updated_at')
     search_fields = ('name', 'code')
     list_filter = ('is_active',)
@@ -50,6 +51,7 @@ class UserProfileAdmin(admin.ModelAdmin):
     here takes effect on the next report with nothing to restart.
     """
 
+    change_form_template = "admin/quality_reference_form.html"
     form = UserProfileAdminForm
     list_display = (
         'user', 'role', 'department', 'position', 'is_active', 'is_bug_responsible',
@@ -127,6 +129,7 @@ class RoleSubstitutionAdmin(admin.ModelAdmin):
     personal tasks of the person replaced never move.
     """
 
+    change_form_template = "admin/quality_reference_form.html"
     list_display = (
         'user', 'role', 'substitutes_for', 'date_from', 'date_to', 'is_active_now', 'reason',
         'created_by',

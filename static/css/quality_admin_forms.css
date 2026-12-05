@@ -1,0 +1,87 @@
+.quality-admin-form {
+    --primary: #5d4941;
+    --secondary: #4c3a33;
+    --accent: #fff8f3;
+    --header-bg: var(--secondary);
+    --header-color: var(--accent);
+    --breadcrumbs-bg: var(--secondary);
+    --button-bg: #984020;
+    --button-hover-bg: #783118;
+    --default-button-bg: var(--button-bg);
+    --default-button-hover-bg: var(--button-hover-bg);
+    --focus-color: #b4552b;
+}
+
+.quality-admin-form #header {
+    min-height: 46px;
+    padding-block: 6px;
+}
+
+.quality-admin-form #site-name a {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 1.0625rem;
+    font-weight: 600;
+}
+
+.quality-admin-form #site-name img {
+    display: block;
+    object-fit: contain;
+    border-radius: 5px;
+    background: #fff;
+}
+
+.quality-admin-form #content {
+    min-width: 0;
+    padding-top: 16px;
+}
+
+.quality-admin-form #content h1 {
+    margin-bottom: 10px;
+    font-size: 1.5rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.quality-admin-form #content h2 {
+    overflow-wrap: anywhere;
+}
+
+.quality-admin-form #content-main fieldset {
+    box-sizing: border-box;
+    border: 1px solid var(--hairline-color);
+    border-radius: 12px;
+    background: var(--darkened-bg);
+}
+
+.quality-admin-form .form-row {
+    padding: 8px 14px;
+    overflow-wrap: anywhere;
+}
+
+.quality-admin-form .form-row .flex-container {
+    flex-wrap: wrap;
+}
+
+.quality-admin-form #content-main :is(input, select, textarea, .select2-container) {
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.quality-admin-form .related-widget-wrapper {
+    min-width: 0;
+}
+
+.quality-admin-form .related-widget-wrapper select {
+    max-width: min(28rem, 100%);
+}
+
+.quality-admin-form .submit-row {
+    border-radius: 12px;
+}
+
+.quality-admin-form :is(input, select, textarea, button, a):focus-visible {
+    outline: 2px solid var(--focus-color);
+    outline-offset: 2px;
+}

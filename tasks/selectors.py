@@ -252,6 +252,20 @@ def build_task_list_state(user, query_params):
     sort_query = query_params.copy()
     sort_query['sort'] = 'farthest' if selected['sort'] == 'nearest' else 'nearest'
 
+    rows = [describe_task(task) for task in tasks]
+    grouped = tab != 'archive' and not order and query_params.get('layout') != 'flat'
+    row_groups = []
+    if grouped:
+        groups = {key: [] for key in ('late', 'today', 'upcoming', 'unset')}
+        for row in rows:
+            due = row['task'].due_date
+            group = 'unset' if not due else 'late' if due < today else 'today' if due == today else 'upcoming'
+            groups[group].append(row)
+        labels = {'late': 'Просроченные', 'today': 'На сегодня', 'upcoming': 'Предстоящие', 'unset': 'Без срока'}
+        row_groups = [(key, labels[key], group_rows) for key, group_rows in groups.items() if group_rows]
+    else:
+        row_groups = [('all', '', rows)]
+
     return {
         'tab': tab,
         'selected': selected,
@@ -259,7 +273,9 @@ def build_task_list_state(user, query_params):
         # The rows the templates render: the same queryset, each task paired
         # with its source label, link and real state. Building it here is what
         # keeps the full page and the live fragment identical.
-        'rows': [describe_task(task) for task in tasks],
+        'rows': rows,
+        'row_groups': row_groups,
+        'grouped': grouped,
         # «Доска» only for whoever uses boards — presentation; the
         # rows themselves already come from the permission-checked queryset.
         'source_type_options': [

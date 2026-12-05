@@ -118,7 +118,7 @@ class QuickSearchAndSummaryTests(TestCase):
 
         self.client.force_login(self.otk)
         home = self.client.get(reverse('dashboard:home'))
-        self.assertContains(home, 'Протоколы ждут вашей подписи')
+        self.assertNotContains(home, 'Протоколы ждут вашей подписи')
         self.assertContains(home, 'class="nav-count nav-count--alert"')
 
     # -------------------------------------------------------------- export

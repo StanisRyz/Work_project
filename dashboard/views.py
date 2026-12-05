@@ -1,31 +1,57 @@
-"""The landing page: the user's own work first, the sections beside it.
+"""Dashboard and quick search views."""
 
-Reads only. Every answer on it comes from the module that owns it — the
-section links from `dashboard/sections.py`, which asks each section's existing
-permission rule, and the task, act and signature rows from
-`dashboard/selectors.py`, which reuses each registry's own queryset and row
-description. Nothing here is a new permission, a new rule or a new state.
-"""
+from datetime import timedelta
+from itertools import groupby
 
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect, render
 from django.utils import timezone
 
+from ecosystem.templatetags.registry import plural_ru
+
 from .search import MIN_LENGTH, quick_search
 from .sections import get_quick_access_sections
-from .selectors import get_my_active_acts, get_my_active_tasks, get_my_pending_approvals
+from .selectors import NO_SCRIPT_LIMIT, get_my_active_tasks
 
 
 @login_required
 def dashboard_home(request):
+    today = timezone.localdate()
+    week_end = today + timedelta(days=6 - today.weekday())
+    period = request.GET.get('period', 'all')
+    if period not in ('today', 'week'):
+        period = 'all'
+    rows, total = get_my_active_tasks(
+        request.user, due_from=today if period != 'all' else None,
+        due_until={'today': today, 'week': week_end}.get(period),
+    )
+
+    def deadline_group(row):
+        due = row['task'].due_date
+        if due < today:
+            return 'overdue', 'Просрочено'
+        if due == today:
+            return 'today', 'Сегодня'
+        if due <= week_end:
+            return 'week', 'На этой неделе'
+        return 'later', 'Позже'
+
+    for index, row in enumerate(rows):
+        row['initially_visible'] = index < NO_SCRIPT_LIMIT
+    remaining = max(0, total - NO_SCRIPT_LIMIT)
+    groups = [(key, label, list(items)) for (key, label), items in groupby(rows, deadline_group)]
     return render(request, 'dashboard/home.html', {
         'active_page': 'dashboard',
         'header_title': 'Главная',
         'quick_access_sections': get_quick_access_sections(request.user),
-        'task_rows': get_my_active_tasks(request.user),
-        'act_rows': get_my_active_acts(request.user),
-        'approval_rows': get_my_pending_approvals(request.user),
-        'today': timezone.localdate(),
+        'task_groups': groups,
+        'period': period,
+        'task_total': total,
+        'remaining': remaining,
+        'task_noun': plural_ru(remaining, 'задача', 'задачи', 'задач'),
+        'today': today,
+        'yesterday': today - timedelta(days=1),
+        'tomorrow': today + timedelta(days=1),
     })
 
 

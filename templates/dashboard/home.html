@@ -1,22 +1,30 @@
 {% extends 'base.html' %}
 {% load static %}
-
 {% block title %}Главная · Экосистема качества{% endblock %}
-
-{% block extra_head %}<link rel="stylesheet" href="{% static 'css/dashboard.css' %}?v=20261021-125">{% endblock %}
-
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/dashboard.css' %}?v=20261204-1">{% endblock %}
+{% block scripts %}<script src="{% static 'js/dashboard.js' %}?v=3" defer></script>{% endblock %}
+{% block navigation %}
+<dialog id="dashboard-menu" aria-label="Основная навигация">
+    <header><b><img class="home-mark" src="{% static 'images/quality-ecosystem-logo.png' %}" alt="">Экосистема качества</b>
+        <form method="dialog"><button aria-label="Закрыть меню" autofocus>×</button></form>
+    </header>
+    <nav aria-label="Разделы приложения">
+        <a class="home-current" href="{% url 'dashboard:home' %}" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 9-8 9 8v10h-7v-7h-4v7H3z"/></svg>Главная</a>
+        {% for section in quick_access_sections %}
+            {% ifchanged section.group %}<h2>{{ section.group }}</h2>{% endifchanged %}
+            <a href="{{ section.url }}">{% include 'dashboard/section_icon.html' %}{{ section.label }}
+                {% if section.code == 'tasks' and my_counts.tasks %}<span class="nav-count{% if my_counts.tasks_overdue %} nav-count--alert{% endif %}">{{ my_counts.tasks }}</span>
+                {% elif section.code == 'acts' and my_counts.acts %}<span class="nav-count">{{ my_counts.acts }}</span>
+                {% elif section.code == 'protocols' and my_counts.approvals %}<span class="nav-count">{{ my_counts.approvals }}</span>{% endif %}
+            </a>
+        {% endfor %}
+    </nav>
+    <footer><div><b>{{ user.get_full_name|default:user.username }}</b><small>{{ user.userprofile.role_label }}{% if user.userprofile.department %} · {{ user.userprofile.department.name }}{% endif %}</small></div>
+        <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button>Выйти</button></form>
+    </footer>
+</dialog>
+{% endblock %}
 {% block content %}
-{% comment %}
-The landing page is a work screen, not a shop window. Across the top, what is
-waiting for this user, each number a link to the list it counts. Below, on
-the left, the user's own work — «Мои задачи», «Мои акты в работе» — and on the
-right what needs their signature and the sections they may open, as a list.
-Every row comes from the owning module's own queryset (`dashboard/selectors.py`,
-`dashboard/sections.py`); this page restates no rule.
-
-The icons live in one inline sprite and are referenced by `<use>`, so a
-section carries an icon *name* and no markup is assembled in Python.
-{% endcomment %}
 <svg class="dashboard-sprite" aria-hidden="true" focusable="false">
     <symbol id="dash-icon-acts" viewBox="0 0 24 24">
         <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/>
@@ -49,162 +57,53 @@ section carries an icon *name* and no markup is assembled in Python.
         <path d="M4 13l2.5-8h11L20 13v6H4z"/>
         <path d="M4 13h5l1 2h4l1-2h5"/>
     </symbol>
+    <symbol id="dash-icon-disposal" viewBox="0 0 24 24"><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></symbol>
+    <symbol id="dash-icon-winding" viewBox="0 0 24 24"><circle cx="12" cy="14" r="7"/><path d="M9 3h6m-3 7v4"/></symbol>
 </svg>
-
 <header class="dashboard-intro">
-    <h1>Добро пожаловать, {{ user.get_full_name|default:user.username }}!</h1>
-    <p class="dashboard-intro__lead">{{ today|date:'l, j E Y'|capfirst }}</p>
+    <time datetime="{{ today|date:'Y-m-d' }}">{{ today|date:'l' }} · {{ today|date:'j E Y' }}</time>
+    <h1>Мои задачи</h1>
 </header>
-
-{% comment %}
-«Сегодня»: the numbers are `dashboard/summary.py` — the owning modules' own
-querysets, the same ones the menu counts read — so the page, the menu and the
-lists behind the links agree. A number turns red (overdue) or amber (a
-signature is waiting) only when it is not zero: colour carries meaning only.
-{% endcomment %}
-<section class="dashboard-today" aria-label="Что ждёт вас сегодня">
-    <a class="dashboard-today__item" href="{% url 'acts:list' %}?scope=my">
-        <strong>{{ my_counts.acts }}</strong><span>Мои акты в работе</span>
-    </a>
-    <a class="dashboard-today__item{% if my_counts.acts_overdue %} dashboard-today__item--alert{% endif %}" href="{% url 'acts:list' %}?scope=my&amp;due=overdue">
-        <strong>{{ my_counts.acts_overdue }}</strong><span>Акты с просроченным сроком</span>
-    </a>
-    <a class="dashboard-today__item" href="{% url 'tasks:list' %}?tab=my">
-        <strong>{{ my_counts.tasks }}</strong><span>Мои задачи</span>
-    </a>
-    <a class="dashboard-today__item{% if my_counts.tasks_overdue %} dashboard-today__item--alert{% endif %}" href="{% url 'tasks:list' %}?tab=my&amp;due=overdue">
-        <strong>{{ my_counts.tasks_overdue }}</strong><span>Просроченные задачи</span>
-    </a>
-    <a class="dashboard-today__item{% if my_counts.approvals %} dashboard-today__item--attention{% endif %}" href="{% url 'protocols:list' %}?tab=work">
-        <strong>{{ my_counts.approvals }}</strong><span>Протоколы ждут вашей подписи</span>
-    </a>
-</section>
-
 <div class="dashboard-layout">
-    <div class="dashboard-main">
-        {% comment %}
-        «Мои задачи»: the same rows the registry's «Мои» tab renders, the
-        nearest deadlines first. The status is the task's *real* business
-        state — for a protocol approval that is the decision, not the queue's
-        own «Выполнено» — and the deadline is the shared `due_date.html`, which
-        says «просрочен на N дней» itself.
-        {% endcomment %}
-        <section class="dashboard-panel" aria-labelledby="dashboard-tasks-title">
-            <div class="dashboard-panel__heading">
-                <h2 id="dashboard-tasks-title">Мои задачи</h2>
-                <a class="table-link" href="{% url 'tasks:list' %}?tab=my">Все задачи</a>
-            </div>
-            {% if task_rows %}
+    <div class="dashboard-main" data-task-total="{{ task_total }}">
+        <div class="dashboard-tools">
+            <nav aria-label="Срок задач">
+                <a href="{% url 'dashboard:home' %}" {% if period == 'all' %}aria-current="page"{% endif %}>Все</a>
+                <a href="?period=today" {% if period == 'today' %}aria-current="page"{% endif %}>Сегодня</a>
+                <a href="?period=week" {% if period == 'week' %}aria-current="page"{% endif %}>Неделя</a>
+            </nav>
+            <a class="dashboard-all" href="{% url 'tasks:list' %}?tab=my" title="Открыть все мои задачи"><span>{% if remaining %}Ещё {{ remaining }} {{ task_noun }}{% else %}Все задачи{% endif %}</span> →</a>
+        </div>
+        {% for code, label, rows in task_groups %}
+            <section class="dashboard-panel task-group task-group--{{ code }}"{% if not rows.0.initially_visible %} hidden{% endif %}>
+                <h2>{{ label }}</h2>
                 <ul class="dashboard-rows">
-                    {% for row in task_rows %}
-                        <li class="dashboard-task">
-                            {% comment %}
-                            Display limits only, from the shared `text.css`
-                            helpers: the задача is cut at two lines and the
-                            источник at one, both carrying the whole value on
-                            `title`. Nothing here shortens what is stored.
-                            {% endcomment %}
-                            <a class="dashboard-row__main" href="{% url 'tasks:detail' row.task.pk %}">
-                                <strong class="user-text text-clamp-2" title="{{ row.task.task_text }}">{{ row.task.task_text }}</strong>
-                                <span class="user-text text-ellipsis" title="{% if row.source.label %}{{ row.source.label }}{% else %}{{ row.type_label }}{% endif %}">№{{ row.task.pk }} · {% if row.source.label %}{{ row.source.label }}{% else %}{{ row.type_label }}{% endif %}</span>
+                    {% for row in rows %}
+                        <li class="dashboard-task"{% if not row.initially_visible %} hidden{% endif %}>
+                            <a href="{% url 'tasks:detail' row.task.pk %}">
+                                <span class="task-indicator" aria-hidden="true"></span>
+                                <span class="task-title text-ellipsis" title="{{ row.task.task_text }}">{{ row.task.task_text }}</span>
+                                <span class="task-source text-ellipsis" title="{{ row.source.label|default:row.type_label }}">{{ row.source.label|default:row.type_label }}</span>
+                                <time{% if row.task.due_date == tomorrow %} class="due-tomorrow"{% endif %} datetime="{{ row.task.due_date|date:'Y-m-d' }}">{% if code == 'today' %}сегодня{% elif row.task.due_date == yesterday %}вчера{% elif row.task.due_date == tomorrow %}завтра{% elif row.task.due_date.year == today.year %}{{ row.task.due_date|date:'D, j b'|lower }}{% else %}{{ row.task.due_date|date:'d.m.Y' }}{% endif %}</time>
                             </a>
-                            <span class="dashboard-row__state">{% if row.state.variant %}<span class="approval-status approval-status--{{ row.state.variant }}">{{ row.state.label }}</span>{% else %}<span class="status-badge status-badge--{{ row.state.badge }}">{{ row.state.label }}</span>{% endif %}</span>
-                            <span class="dashboard-row__due">{% include 'includes/due_date.html' with date=row.task.due_date done=row.task.status.is_final %}</span>
-                        </li>
-                    {% endfor %}
-                </ul>
-            {% else %}
-                <p class="dashboard-panel__empty">Активных задач нет.</p>
-            {% endif %}
-        </section>
-
-        {% comment %}
-        «Мои акты в работе»: the act registry's «Мои акты» queue, the nearest
-        deadline first — what this person is expected to move next.
-        {% endcomment %}
-        <section class="dashboard-panel" aria-labelledby="dashboard-acts-title">
-            <div class="dashboard-panel__heading">
-                <h2 id="dashboard-acts-title">Мои акты в работе</h2>
-                <a class="table-link" href="{% url 'acts:list' %}?scope=my">Все акты</a>
-            </div>
-            {% if act_rows %}
-                <ul class="dashboard-rows">
-                    {% for act in act_rows %}
-                        <li class="dashboard-act">
-                            <a class="dashboard-row__main" href="{% url 'acts:detail' act.pk %}">
-                                <strong>{{ act.number }}</strong>
-                                <span class="user-text text-ellipsis" title="{{ act.nomenclature }}{% if act.customer %} · {{ act.customer }}{% endif %}">{{ act.nomenclature|default:'—' }}{% if act.customer %} · {{ act.customer }}{% endif %}</span>
-                            </a>
-                            <span class="dashboard-row__state"><span class="act-badge act-badge--status act-badge--{{ act.status.code|lower }}">{{ act.status }}</span></span>
-                            <span class="dashboard-row__due">{% include 'includes/due_date.html' with date=act.due_date done=act.status.is_final %}</span>
-                        </li>
-                    {% endfor %}
-                </ul>
-            {% else %}
-                <p class="dashboard-panel__empty">Актов в работе нет.</p>
-            {% endif %}
-        </section>
-    </div>
-
-    <aside class="dashboard-side" aria-label="Подписи и разделы">
-        {% comment %}
-        Drawn only while something waits: an empty «Ждут вашей подписи» card
-        would be one more thing to read that says nothing.
-        {% endcomment %}
-        {% if approval_rows %}
-            <section class="dashboard-panel dashboard-panel--attention" aria-labelledby="dashboard-approvals-title">
-                <div class="dashboard-panel__heading">
-                    <h2 id="dashboard-approvals-title">Ждут вашей подписи</h2>
-                </div>
-                <ul class="dashboard-rows">
-                    {% for approval in approval_rows %}
-                        <li class="dashboard-approval">
-                            <a class="dashboard-row__main" href="{% url 'protocols:detail' approval.protocol.pk %}">
-                                <strong>{{ approval.protocol.protocol_type.name }} №{{ approval.protocol.number }}</strong>
-                                <span>Редакция {{ approval.revision }}</span>
-                            </a>
-                            {% if approval.task %}<span class="dashboard-row__due">{% include 'includes/due_date.html' with date=approval.task.due_date done=False %}</span>{% endif %}
                         </li>
                     {% endfor %}
                 </ul>
             </section>
-        {% endif %}
-
-        {% comment %}
-        The sections this user may open, decided in `dashboard/sections.py`, as
-        a list: the menu already carries them, so here they are a quick way in,
-        not the page's main content.
-        {% endcomment %}
+        {% empty %}
+            <p class="dashboard-panel dashboard-panel__empty">{% if period == 'all' %}Активных задач нет.{% else %}На этот период задач нет.{% endif %}</p>
+        {% endfor %}
+    </div>
+    <aside class="dashboard-side">
         <section class="dashboard-panel" aria-label="Быстрый доступ">
-            <div class="dashboard-panel__heading">
-                <h2>Разделы</h2>
-            </div>
-            <ul class="dashboard-sections">
+            <h2>Разделы</h2>
+            <div class="dashboard-sections">
                 {% for section in quick_access_sections %}
-                    <li>
-                        {% if section.links %}
-                            {# A category: the row names it, each of its pages is a link. #}
-                            <div class="dashboard-card dashboard-card--group">
-                                <span class="dashboard-card__icon" aria-hidden="true"><svg class="ui-icon"><use href="#dash-icon-{{ section.icon }}"></use></svg></span>
-                                <span class="dashboard-card__copy">
-                                    <strong class="dashboard-card__title">{{ section.label }}</strong>
-                                    <span class="dashboard-card__links">
-                                        {% for link in section.links %}<a href="{{ link.url }}">{{ link.label }}</a>{% endfor %}
-                                    </span>
-                                </span>
-                            </div>
-                        {% else %}
-                            <a class="dashboard-card" href="{{ section.url }}">
-                                <span class="dashboard-card__icon" aria-hidden="true"><svg class="ui-icon"><use href="#dash-icon-{{ section.icon }}"></use></svg></span>
-                                <span class="dashboard-card__copy">
-                                    <strong class="dashboard-card__title">{{ section.label }}</strong>
-                                    <span class="dashboard-card__description">{{ section.description }}</span>
-                                </span>
-                            </a>
-                        {% endif %}
-                    </li>
+                    <a class="dashboard-card" href="{{ section.url }}" title="{{ section.description }}">
+                        {% include 'dashboard/section_icon.html' %}{{ section.label }}
+                    </a>
                 {% endfor %}
-            </ul>
+            </div>
         </section>
     </aside>
 </div>

@@ -27,18 +27,18 @@
     table-layout: fixed;
 }
 
-.smk-table__number { width: 150px; }
-.smk-table__origin { width: auto; }
-.smk-table__date { width: 162.5px; }
-.smk-table__department { width: 20%; }
-.smk-table__count { width: 162.5px; }
-.smk-table__due { width: 350px; }
-.smk-table__status { width: 181.25px; }
+.smk-table__number { width: 9%; }
+.smk-table__origin { width: 16%; }
+.smk-table__date { width: 11%; }
+.smk-table__department { width: 19%; }
+.smk-table__count { width: 12%; }
+.smk-table__due { width: 20%; }
+.smk-table__status { width: 13%; }
 
 /* A fixed layout clips rather than widens, so anything that can genuinely be
    long says so on its `title` and ends in «…» instead of running under its
    neighbour. */
-.smk-cell--clipped {
+table.smk-table .smk-cell--clipped {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -198,14 +198,15 @@
 
 /* ------------------------------------------------- реестр: срок и мероприятия */
 
-/* «Срок выполнения» and the arrow that expands the record's мероприятия, on one
-   line. `width: max-content` keeps the pair as narrow as its contents, so the
-   column is sized by the date rather than by the cell. */
 .smk-deadline {
     display: flex;
-    width: max-content;
     align-items: center;
     gap: 7.5px;
+}
+
+.smk-deadline .due-date-cell {
+    min-width: 0;
+    flex-wrap: wrap;
 }
 
 .smk-deadline__none { color: var(--color-text-muted); }
@@ -214,6 +215,7 @@
     display: inline-grid;
     width: 27.5px;
     height: 27.5px;
+    flex: none;
     padding: 0;
     border: 0;
     border-radius: var(--radius-sm, 7.5px);

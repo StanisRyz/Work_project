@@ -97,6 +97,21 @@ class TaskListBuilderTests(TaskLiveMixin, TestCase):
         self.assertEqual(state['selected']['due'], '')
         self.assertEqual(state['selected']['sort'], '')
 
+    def test_deadline_groups_preserve_filtered_rows_and_respect_explicit_sort(self):
+        future = self.make_task(self.owner, days=4)
+        today = self.make_task(self.owner, days=0)
+        late = self.make_task(self.owner, days=-1)
+        self.make_task(self.other, days=-2)
+
+        grouped = build_task_list_state(self.owner, _query('tab=my'))
+        self.assertEqual(
+            [(key, [row['task'].pk for row in rows]) for key, _, rows in grouped['row_groups']],
+            [('late', [late.pk]), ('today', [today.pk]), ('upcoming', [future.pk])],
+        )
+        flat = build_task_list_state(self.owner, _query('tab=my&sort=number'))
+        self.assertFalse(flat['grouped'])
+        self.assertEqual([row['task'].pk for row in flat['row_groups'][0][2]], [future.pk, today.pk, late.pk])
+
     def test_tab_and_sort_urls_keep_the_current_filters(self):
         state = build_task_list_state(self.owner, _query('tab=all&source=AOK&sort=nearest'))
 

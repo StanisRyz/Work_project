@@ -1,256 +1,129 @@
-/* The landing page at `/`.
-
-   Page-specific and loaded only here, through `{% block extra_head %}`. A work
-   screen: the counts across the top, the user's own work in the wide column,
-   their signatures and the sections in a narrow one. Every pill and colour is
-   the application's existing one — `.status-badge`, `.approval-status`,
-   `.act-badge`, `includes/due_date.html` and the tokens of `base.css`. */
-
-.dashboard-sprite {
-    position: absolute;
-    width: 0;
-    height: 0;
-    overflow: hidden;
+/* Loaded by the dashboard only. Shared controls inherit the local palette. */
+:root {
+    --color-bg: #f2f0ec;
+    --color-text: #201d19;
+    --color-muted: #655f55;
+    --color-border: #e4dfd7;
+    --color-hover: #edeae5;
 }
-
-.dashboard-intro {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 2.5px 15px;
-    margin-bottom: 12.5px;
+.dashboard-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+.topbar { min-height: 56px; background: var(--color-bg); gap: 10px; }
+.sidebar-toggle { order: -1; width: 28px; }
+.topbar__brand { font-size: 15px; }
+.topbar__logo, .home-mark { width: 38px; height: 28px; object-fit: contain; flex: none; }
+.topbar__separator { width: auto; height: auto; margin: 0; background: none; }
+.topbar__separator::after { content: '/'; color: #b6afa4; }
+.topbar__page-title { margin: 0; font-size: 15px; font-weight: 400; }
+.topbar__actions { gap: 5px; }
+.topbar-search { position: absolute; left: 50%; transform: translateX(-50%); display: flex; }
+.topbar .topbar-search input, .topbar .topbar-search input:focus {
+    width: min(440px, 32vw); height: 36px; border-radius: 10px; background: white; font-size: 14px;
 }
-
-.dashboard-intro h1 {
-    margin: 0;
-    color: var(--color-text);
-    font-size: var(--font-size-page);
-    font-weight: 600;
-    line-height: 1.25;
+.profile-menu__identity, .profile-menu__chevron { display: none; }
+.profile-menu__avatar { background: var(--color-text); color: white; }
+.content.page-container { width: min(1280px, calc(100% - 48px)); margin: 0 auto; padding: 52px 0 16px; gap: 28px; }
+.dashboard-intro time, #dashboard-menu h2 {
+    color: var(--color-muted); font: 11px/1.4 monospace; letter-spacing: .08em; text-transform: uppercase;
 }
-
-.dashboard-intro__lead {
-    margin: 0;
-    color: var(--color-muted);
-    font-size: var(--font-size-sm);
-}
-
-/* «Сегодня»: five figures, each a link to the list it counts. A figure is
-   coloured only when it means something — red overdue, amber a signature
-   waiting — never because it is a figure. */
-.dashboard-today {
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 10px;
-    margin-bottom: 12.5px;
-}
-
-.dashboard-today__item {
-    display: flex;
-    align-items: baseline;
-    gap: 10px;
-    padding: 10px 15px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius);
-    background: var(--color-surface);
-    color: var(--color-muted);
-    font-size: var(--font-size-sm);
-}
-
-.dashboard-today__item:hover {
-    border-color: var(--color-border-strong);
-    background: var(--color-hover);
-}
-
-.dashboard-today__item strong {
-    color: var(--color-text);
-    font-size: 25px;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    line-height: 1.1;
-}
-
-.dashboard-today__item--alert { border-color: var(--color-danger-border); }
-.dashboard-today__item--alert strong { color: var(--color-danger); }
-.dashboard-today__item--attention { border-color: var(--color-warning-border); }
-.dashboard-today__item--attention strong { color: var(--color-warning); }
-
-/* The work on the left, signatures and sections on the right. */
-.dashboard-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 450px;
-    align-items: start;
-    gap: 12.5px 20px;
-}
-
-.dashboard-main,
-.dashboard-side {
-    display: grid;
-    gap: 12.5px;
-    min-width: 0;
-}
-
+.dashboard-intro time { display: block; }
+.dashboard-intro h1 { margin: 10px 0 0; font-size: clamp(34px, 4vw, 46px); line-height: 1.14; letter-spacing: -.04em; }
+.dashboard-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(270px, 27.5%); gap: 28px; align-items: start; }
+.dashboard-main { display: grid; gap: 14px; min-width: 0; }
 .dashboard-panel {
-    padding: 12.5px 17.5px 7.5px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius);
-    background: var(--color-surface);
+    background: white; border: 1px solid var(--color-border); border-radius: 18px;
+    box-shadow: 0 2px 3px #30281708, 0 15px 30px -24px #30281745; padding: 20px;
+}
+.dashboard-tools { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+.dashboard-tools { font-size: 14px; color: var(--color-muted); }
+.dashboard-tools nav { display: flex; gap: 2px; padding: 3px; background: #e5e2dc; border-radius: 11px; }
+.dashboard-tools nav a { padding: 5px 12px; border-radius: 8px; }
+.dashboard-tools [aria-current] { background: white; color: var(--color-text); box-shadow: 0 1px 3px #3028171c; }
+.dashboard-tools a:hover { color: var(--color-text); text-decoration: underline; }
+.dashboard-panel h2 { margin: 0; font-size: 17px; line-height: 1.4; }
+.task-group { padding: 18px 8px 8px; }
+.task-group h2 { display: flex; align-items: center; gap: 10px; padding: 0 12px 10px; }
+.task-group h2::before { content: ''; width: 8px; height: 8px; background: #d8d4cc; border-radius: 50%; }
+.task-group--overdue h2, .task-group--overdue time { color: #b72f19; }
+.task-group--overdue h2::before { background: #c63620; }
+.task-group--today h2::before { background: #f45820; }
+.task-group--today time, .dashboard-task .due-tomorrow { color: #b73b13; }
+.dashboard-rows { margin: 0; padding: 0; list-style: none; }
+.dashboard-rows > li + li { border-top: 1px solid var(--color-border); }
+.dashboard-task a {
+    display: grid; grid-template-columns: 20px minmax(0, 1fr) fit-content(30%) 90px;
+    align-items: center; gap: 16px; min-height: 52px; padding: 7px 12px; border-radius: 8px;
+}
+.dashboard-task a:hover, #dashboard-menu nav a:hover { background: var(--color-bg); }
+.task-indicator { width: 20px; height: 20px; border: 1.5px solid #d6d0c5; border-radius: 50%; }
+.task-title { font-size: 15px; line-height: 1.4; }
+.task-source { padding: 2px 8px; border-radius: 6px; border: 1px solid var(--color-border); background: var(--color-bg); color: var(--color-muted); font-size: 13px; }
+.dashboard-task time { white-space: nowrap; font-size: 13px; text-align: right; }
+.dashboard-sections { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+.dashboard-card { display: grid; align-content: space-between; gap: 12px; min-height: 98px; padding: 14px; border: 1px solid var(--color-border); border-radius: 14px; background: var(--color-bg); font-size: 14px; }
+.dashboard-card:hover { background: #e9e5df; border-color: #bdb5a9; }
+.dashboard-icon { display: inline-grid; width: 36px; height: 36px; place-items: center; border: 1px solid var(--color-border); border-radius: 10px; background: white; color: var(--color-muted); }
+.dashboard-icon svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.dashboard-panel__empty { margin: 0; color: var(--color-muted); }
+#dashboard-menu {
+    position: fixed; inset: 10px auto 10px 10px; margin: 0; width: min(316px, calc(100% - 20px));
+    height: calc(100dvh - 20px); max-height: none; padding: 12px;
+    border: 1px solid var(--color-border); border-radius: 19px; box-shadow: var(--shadow-overlay); color: var(--color-text);
+}
+#dashboard-menu[open] { display: flex; flex-direction: column; }
+#dashboard-menu::backdrop { background: rgb(38 35 29 / 36%); }
+#dashboard-menu header, #dashboard-menu footer, #dashboard-menu header b { display: flex; align-items: center; gap: 10px; }
+#dashboard-menu header, #dashboard-menu footer { justify-content: space-between; padding: 4px 8px 14px; font-size: 15px; }
+#dashboard-menu button { border: 0; border-radius: 8px; background: transparent; color: var(--color-muted); cursor: pointer; padding: 5px 8px; }
+#dashboard-menu header button { font-size: 24px; line-height: 1; }
+#dashboard-menu nav { overflow-y: auto; flex: 1; }
+#dashboard-menu nav a { display: flex; align-items: center; gap: 12px; min-height: 39px; padding: 6px 10px; border-radius: 8px; font-size: 15px; }
+#dashboard-menu .home-current svg { width: 20px; height: 20px; fill: none; stroke: #c34018; stroke-width: 1.6; }
+#dashboard-menu .home-current { background: var(--color-hover); font-weight: 600; }
+#dashboard-menu h2 { margin: 18px 10px 6px; }
+#dashboard-menu .dashboard-icon { width: 20px; height: 20px; border: none; }
+#dashboard-menu footer { padding: 12px 8px 0; border-top: 1px solid var(--color-border); }
+#dashboard-menu footer small { display: block; color: var(--color-muted); }
+body:has(#dashboard-menu[open]) { overflow: hidden; }
+/* Keep all five rows of section links within shorter desktop windows. */
+@media (min-width: 821px) and (max-height: 840px) {
+    .dashboard-side .dashboard-panel { padding: 16px; }
+    .dashboard-sections { margin-top: 10px; gap: 6px; }
+    .dashboard-card { min-height: 76px; padding: 9px 12px; gap: 4px; }
+    .dashboard-card .dashboard-icon { width: 28px; height: 28px; }
 }
 
-.dashboard-panel--attention { border-color: var(--color-warning-border); }
-
-.dashboard-panel__heading {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 15px;
-    margin-bottom: 5px;
+@media (min-width: 821px) and (max-height: 720px) {
+    .dashboard-card {
+        grid-template-columns: auto minmax(0, 1fr);
+        align-content: center;
+        align-items: center;
+        gap: 7px;
+        min-height: 54px;
+        padding: 8px;
+    }
 }
 
-.dashboard-panel__heading h2 {
-    margin: 0;
-    color: var(--color-muted);
-    font-size: var(--font-size-sm);
-    font-weight: 600;
-    letter-spacing: .02em;
-    text-transform: uppercase;
+@media (max-width: 820px) {
+    .dashboard-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+    .content.page-container { padding-top: 32px; }
+    .dashboard-sections { grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); }
+}
+@media (max-width: 600px) {
+    .content.page-container { width: calc(100% - 28px); gap: 20px; }
+    .topbar { flex-wrap: wrap; gap: 4px; padding: 6px 12px; }
+    .topbar-search { position: relative; left: auto; transform: none; margin: 0; flex: 1; min-width: 0; }
+    .topbar__actions { flex: 1; min-width: 0; }
+    .topbar .topbar-search input, .topbar .topbar-search input:focus { width: 100%; min-width: 0; }
+    .profile-menu { margin-left: 0; }
+    .profile-menu summary { padding: 0; }
+    .dashboard-task a { grid-template-columns: 20px minmax(0, 1fr) auto; gap: 6px 10px; }
+    .dashboard-task .task-title { grid-column: 2 / -1; white-space: normal; overflow-wrap: anywhere; }
+    .task-source { grid-column: 2; justify-self: start; max-width: 100%; }
+    .dashboard-tools nav a { padding-inline: 8px; }
+    .dashboard-tools { gap: 5px; font-size: 13px; }
 }
 
-.dashboard-panel__heading .table-link { font-size: var(--font-size-sm); }
-
-.dashboard-panel__empty {
-    margin: 0;
-    padding: 10px 0 12.5px;
-    color: var(--color-muted);
-    font-size: 16.25px;
-}
-
-/* A row: what (and where it came from), its state, its deadline — the three
-   things a person scans a list of their own work for. */
-.dashboard-rows {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-
-.dashboard-rows > li {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto 237.5px;
-    align-items: center;
-    gap: 15px;
-    padding: 8.75px 0;
-    border-top: 1px solid var(--color-border);
-}
-
-.dashboard-side .dashboard-rows > li { grid-template-columns: minmax(0, 1fr) auto; }
-
-.dashboard-row__main {
-    display: grid;
-    gap: 1px;
-    min-width: 0;
-    color: var(--color-text);
-}
-
-/* Two lines and no more. The clamp itself is `text-clamp-2` from `text.css`;
-   only the line box is stated here. */
-.dashboard-row__main strong {
-    font-size: 16.25px;
-    font-weight: 500;
-    line-height: 1.35;
-}
-
-.dashboard-row__main:hover strong { color: var(--color-primary-dark); }
-
-.dashboard-row__main > span {
-    color: var(--color-muted);
-    font-size: var(--font-size-sm);
-    line-height: 1.4;
-}
-
-.dashboard-row__due { justify-self: start; white-space: nowrap; }
-.dashboard-side .dashboard-row__due { justify-self: end; }
-
-/* The sections, as a list of ways in: one muted icon, the name, a line
-   saying what is there. */
-.dashboard-sections {
-    display: grid;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-
-.dashboard-sections > li + li { border-top: 1px solid var(--color-border); }
-
-.dashboard-card {
-    display: grid;
-    grid-template-columns: 35px minmax(0, 1fr);
-    align-items: center;
-    gap: 12.5px;
-    padding: 7.5px 5px;
-    border-radius: var(--radius-sm);
-    color: var(--color-text);
-}
-
-.dashboard-card:hover { background: var(--color-hover); }
-.dashboard-card:hover .dashboard-card__title { color: var(--color-primary-dark); }
-.dashboard-card:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-
-.dashboard-card__icon {
-    display: grid;
-    width: 35px;
-    height: 35px;
-    place-items: center;
-    border-radius: var(--radius);
-    background: var(--color-bg);
-    color: var(--color-muted);
-}
-
-.dashboard-card__icon .ui-icon {
-    width: 20px;
-    height: 20px;
-    fill: none;
-    stroke: currentColor;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    stroke-width: 1.7;
-}
-
-.dashboard-card__copy { display: grid; min-width: 0; }
-.dashboard-card__title { font-size: 16.25px; font-weight: 500; line-height: 1.3; }
-
-/* A category row is not itself a link: no hover of its own, its pages are. */
-.dashboard-card--group:hover { background: none; }
-.dashboard-card--group:hover .dashboard-card__title { color: var(--color-text); }
-
-.dashboard-card__links {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2.5px 17.5px;
-    font-size: var(--font-size-sm);
-}
-
-.dashboard-card__links a { color: var(--color-primary); }
-.dashboard-card__links a:hover { color: var(--color-primary-dark); text-decoration: underline; }
-
-.dashboard-card__description {
-    overflow: hidden;
-    color: var(--color-muted);
-    font-size: var(--font-size-sm);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-@media (max-width: 1600px) {
-    .dashboard-layout { grid-template-columns: minmax(0, 1fr); }
-    .dashboard-side { grid-template-columns: repeat(auto-fit, minmax(375px, 1fr)); align-items: start; }
-}
-
-@media (max-width: 1375px) {
-    .dashboard-today { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
-@media (max-width: 950px) {
-    .dashboard-rows > li { grid-template-columns: minmax(0, 1fr); gap: 5px; }
-    .dashboard-row__state,
-    .dashboard-row__due { justify-self: start; }
+@media (max-height: 480px) {
+    .content.page-container { padding-top: 12px; gap: 12px; }
+    .dashboard-intro h1 { margin-top: 2px; font-size: 28px; }
 }

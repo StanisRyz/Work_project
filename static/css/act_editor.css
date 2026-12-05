@@ -1,0 +1,123 @@
+.act-editor {
+    gap: 16px;
+    overflow-wrap: anywhere;
+}
+
+.act-editor .act-form-page__header {
+    gap: 12px;
+}
+
+.act-editor .act-form-page__header h1 {
+    font-size: 1.5rem;
+}
+
+.act-editor .act-form-section,
+.act-editor .act-side__card {
+    border-radius: 12px;
+}
+
+.act-editor .act-form-section h2 {
+    font-size: 1.125rem;
+}
+
+.act-editor .act-form-section h2::before {
+    display: none;
+}
+
+.act-editor .act-form-row--act {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.act-editor .act-form-row--act label {
+    grid-column: span 2;
+    min-width: 0;
+}
+
+.act-editor .act-form-row--act label:nth-last-child(-n + 2) {
+    grid-column: span 3;
+}
+
+.act-editor .defect-form-block__groups {
+    gap: 16px;
+}
+
+.act-editor .defect-field-group label {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+}
+
+.act-editor .defect-form-block__description textarea {
+    min-height: 5rem;
+}
+
+.act-editor .act-form-side {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+}
+
+.act-editor .act-side__facts > div {
+    grid-template-columns: minmax(0, 40%) minmax(0, 1fr);
+}
+
+.act-editor__closure {
+    display: grid;
+    gap: 16px;
+    align-items: start;
+}
+
+.act-editor .act-editor__context {
+    display: grid;
+    grid-template-columns: minmax(0, 11rem) minmax(0, 1fr);
+    gap: 12px 16px;
+    margin: 0;
+}
+
+.act-editor__context dt {
+    color: var(--color-muted);
+}
+
+.act-editor__context dd {
+    margin: 0;
+    white-space: pre-line;
+}
+
+.act-editor .act-editor__closure-actions {
+    display: flex;
+    flex-wrap: wrap;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--color-border);
+}
+
+.act-editor :is(input, select, textarea, button, a):focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 3px;
+    scroll-margin-block: 5rem;
+}
+
+@media (min-width: 1120px) {
+    .act-editor .act-form--split,
+    .act-editor__closure {
+        grid-template-columns: minmax(0, 1fr) minmax(260px, 27%);
+    }
+
+    .act-editor .act-form-side {
+        position: sticky;
+        top: 72.5px;
+    }
+}
+
+@media (max-width: 700px) {
+    .act-editor .act-form-row--act,
+    .act-editor .defect-form-block__groups {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .act-editor .act-form-row--act label {
+        grid-column: auto;
+    }
+
+    .act-editor .act-form-row--act label:nth-last-child(-n + 2) {
+        grid-column: auto;
+    }
+}

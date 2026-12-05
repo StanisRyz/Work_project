@@ -103,6 +103,35 @@ class ActViewTests(TestCase):
         # Defect data lives only on the defect.
         self.assertEqual(defect.party_number, '100-100')
 
+    def test_close_legacy_act_checks_resolution_and_saves_when_ready(self):
+        closed_status, _ = ActStatus.objects.get_or_create(
+            code='CLOSED', defaults={'name': 'Закрыт', 'is_final': True},
+        )
+        act = self._create_act(self.status_actions)
+        self.client.force_login(self.admin_user)
+        url = reverse('acts:close', args=[act.pk])
+
+        response = self.client.post(url, {'closing_comment': 'Комментарий закрытия'})
+        self.assertContains(response, 'Перед закрытием нужно внести решение КО.')
+        act.refresh_from_db()
+        self.assertEqual(act.status_id, self.status_actions.pk)
+
+        act.ko_decision = Act.KoDecision.ALLOW_WITH_REWORK
+        act.ko_decision_by = self.ko_user
+        act.ko_decision_at = timezone.now()
+        act.to_root_cause = 'Причина'
+        act.to_action_summary = 'Мероприятие'
+        act.to_analysis_by = self.to_user
+        act.to_analysis_at = timezone.now()
+        act.save()
+
+        response = self.client.post(url, {'closing_comment': 'Комментарий закрытия'})
+        self.assertEqual(response.status_code, 302)
+        act.refresh_from_db()
+        self.assertEqual(act.status_id, closed_status.pk)
+        self.assertEqual(act.closed_by, self.admin_user)
+        self.assertEqual(act.closing_comment, 'Комментарий закрытия')
+
     def test_act_form_uses_compact_defect_groups(self):
         self.client.force_login(self.otk_user)
 

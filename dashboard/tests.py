@@ -38,7 +38,16 @@ class DashboardPageTests(TestCase):
 
         self.assertEqual(reverse('dashboard:home'), '/')
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Добро пожаловать, Иван Иванов!')
+        self.assertContains(response, '<h1>Мои задачи</h1>')
+
+    def test_home_has_no_task_creation_or_summary_strip_even_for_admin(self):
+        self.client.force_login(_create_user('dashboard_admin', UserProfile.Role.ADMIN))
+        home = self.client.get(reverse('dashboard:home'))
+        self.assertNotContains(home, reverse('tasks:create'))
+        self.assertNotContains(home, 'Новая задача')
+        self.assertNotContains(home, 'Создать задачу')
+        self.assertNotContains(home, 'dashboard-today')
+        self.assertNotContains(home, 'dashboard-acts-title')
 
     def test_the_grid_shows_only_the_sections_the_user_may_open(self):
         # The card descriptions, not the labels: those also appear in the
@@ -63,21 +72,15 @@ class DashboardPageTests(TestCase):
         self.client.logout()
         self.assertNotEqual(self.client.get(reverse('dashboard:home')).status_code, 200)
 
-    def test_the_calculators_row_offers_both_calculators_and_is_no_link_itself(self):
-        # «Калькуляторы» is a category, as in the navigation: the row must not
-        # open one calculator as if it were the section.
+    def test_the_grid_offers_both_calculators(self):
         self.client.force_login(_create_user('otk_calculators', UserProfile.Role.OTK))
         body = self.client.get(reverse('dashboard:home')).content.decode()
 
-        row = body[body.index('dashboard-card--group'):]
-        row = row[:row.index('</li>')]
-        self.assertIn(f'href="{reverse("calculator:page")}"', row)
-        self.assertIn(f'href="{reverse("plate_cutting:page")}"', row)
-        self.assertIn('Время навивки', row)
-        self.assertIn('Рубка пластин', row)
-        self.assertNotIn(
-            f'<a class="dashboard-card" href="{reverse("calculator:page")}"', body
-        )
+        tiles = body.split('class="dashboard-sections"', 1)[1].split('</section>', 1)[0]
+        for label, route in [('Время навивки', 'calculator:page'), ('Рубка пластин', 'plate_cutting:page')]:
+            self.assertIn(f'href="{reverse(route)}"', tiles)
+            self.assertIn(label, tiles)
+
 
 
 class DashboardTaskBlockTests(TestCase):
@@ -115,16 +118,15 @@ class DashboardTaskBlockTests(TestCase):
         # The source of the row comes from `tasks.presentation`, not from a
         # second description written for this page.
         self.assertContains(response, act.number)
-        # Two lines and no more, through the shared helper in `text.css`; the
-        # whole задача stays on `title`.
-        self.assertContains(response, 'text-clamp-2')
+        self.assertContains(response, 'class="task-indicator" aria-hidden="true"')
+        self.assertContains(response, f'title="{mine.task_text}"')
 
-    def test_the_block_never_shows_more_than_eight_tasks(self):
+    def test_preview_is_bounded_and_counts_the_filtered_remainder(self):
         assignee = _create_user('otk_limit', UserProfile.Role.OTK)
         department = Department.objects.create(code='LIMIT', name='ПДО')
         archived = ActStatus.objects.get(code='ARCHIVED')
         task_status = TaskStatus.objects.get(code='IN_PROGRESS')
-        for index in range(10):
+        for index in range(28):
             act = Act.objects.create(
                 number=f'АОК-2026-0020{index}', nomenclature='Изделие',
                 status=archived, created_by=assignee,
@@ -140,14 +142,32 @@ class DashboardTaskBlockTests(TestCase):
         self.client.force_login(assignee)
         response = self.client.get(reverse('dashboard:home'))
 
-        # The eight nearest deadlines, in that order; the rest stay in «Задачи».
-        self.assertEqual(response.content.decode().count('class="dashboard-task"'), 8)
-        self.assertContains(response, 'Мероприятие 7')
-        self.assertNotContains(response, 'Мероприятие 8')
+        self.assertEqual(response.content.decode().count('class="dashboard-task"'), 24)
+        self.assertEqual(response.content.decode().count('class="dashboard-task">'), 8)
+        self.assertContains(response, 'Ещё 20 задач')
+        self.assertNotContains(response, 'Мероприятие 24')
+
+        # Overdue work can fill the overview. It must not crowd today's
+        # tasks out of the filtered query.
+        today = timezone.localdate()
+        Task.objects.exclude(task_text__in=['Мероприятие 8', 'Мероприятие 9']).update(
+            due_date=today - timedelta(days=1),
+        )
+        Task.objects.filter(task_text='Мероприятие 8').update(due_date=today)
+        response = self.client.get('/', {'period': 'today'})
+        self.assertEqual(response.context['task_total'], 1)
+        self.assertContains(response, 'Мероприятие 8')
+        self.assertNotContains(response, 'Мероприятие 0')
+        self.assertNotContains(response, 'Мероприятие 9')
+        response = self.client.get('/', {'period': 'week'})
+        self.assertEqual(response.context['task_total'], 1)
+        self.assertContains(response, 'Мероприятие 8')
+        self.assertNotContains(response, 'Мероприятие 9')
+
 
 
 class DashboardActAndApprovalBlockTests(TestCase):
-    def test_my_acts_are_the_registrys_own_queue(self):
+    def test_home_omits_the_act_queue(self):
         author = _create_user('otk_acts', UserProfile.Role.OTK)
         other = _create_user('otk_acts_other', UserProfile.Role.OTK)
         created, _ = ActStatus.objects.get_or_create(code='CREATED_OTK', defaults={'name': 'Создан ОТК'})
@@ -158,11 +178,11 @@ class DashboardActAndApprovalBlockTests(TestCase):
         response = self.client.get(reverse('dashboard:home'))
 
         # «Мои акты» is the creator's own CREATED_OTK act, never a colleague's.
-        self.assertContains(response, 'Мои акты в работе')
-        self.assertContains(response, 'АОК-2026-00301')
+        self.assertNotContains(response, 'Мои акты в работе')
+        self.assertNotContains(response, 'АОК-2026-00301')
         self.assertNotContains(response, 'АОК-2026-00302')
 
-    def test_a_protocol_waiting_for_my_signature_is_listed_only_for_me(self):
+    def test_pending_signature_has_no_separate_panel(self):
         department = Department.objects.create(name='ТО', code='DASH_TO')
         author = _create_user('dash_author', UserProfile.Role.OTK)
         approver = _create_user('dash_approver', UserProfile.Role.OTK)
@@ -177,8 +197,8 @@ class DashboardActAndApprovalBlockTests(TestCase):
 
         self.client.force_login(approver)
         mine = self.client.get(reverse('dashboard:home'))
-        self.assertContains(mine, 'Ждут вашей подписи')
-        self.assertContains(mine, reverse('protocols:detail', args=[protocol.pk]))
+        self.assertNotContains(mine, 'Ждут вашей подписи')
+        self.assertContains(mine, 'class="dashboard-task"')
 
         # The author signs nothing, so the card is not drawn at all.
         self.client.force_login(author)

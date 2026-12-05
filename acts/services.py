@@ -1208,7 +1208,7 @@ def clear_all_acts():
 
 
 def validate_act_can_be_closed(act):
-    if _status_code(act) != 'ACTIONS_ASSIGNED':
+    if _status_code_of(act.status) != 'ACTIONS_ASSIGNED':
         raise ActWorkflowError('Акт можно закрыть только после назначения мероприятий.')
     required_fields = (
         (act.ko_decision, 'Перед закрытием нужно внести решение КО.'),

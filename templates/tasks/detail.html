@@ -1,8 +1,10 @@
 {% extends 'base.html' %}
-{% load people %}
+{% load people static %}
 
 {% block title %}Задача №{{ task.pk }} · Задачи{% endblock %}
 
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/task_workspace.css' %}?v=1">{% endblock %}
+{% block content_class %}task-workspace-page{% endblock %}
 {% block content %}
 {% comment %}
 The ordinary task page, used by `ACT` and `PROTOCOL_ACTION` tasks alike. A
@@ -19,12 +21,13 @@ the wide column, and a properties column on the right — «Сведения о 
 «Вложения», «Исполнители» — that stays beside the work instead of a third of
 the screen standing empty.
 {% endcomment %}
-<div class="task-page">
+<div class="task-page task-workspace">
 <section class="act-head task-page__head">
 <div class="act-detail-heading task-detail-heading">
     <a class="act-back-link" href="{% url 'tasks:list' %}{% if list_query %}?{{ list_query }}{% endif %}" aria-label="К списку задач" title="К списку задач"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg></a>
     <div class="act-detail-heading__title task-detail-heading__title">
-        <h1>Задача №{{ task.pk }}</h1>
+        <h1 class="task-context-number">№{{ task.pk }}</h1>
+        <span class="task-context-type">{{ task_type_label }}</span>
         {% comment %}
         The task's one «Статус»: `describe_task_state()`, not the raw queue
         status — an approval task whose round was cancelled is closed as
@@ -89,7 +92,8 @@ pill in the heading.
     measure and a bug report as something they are not.
     {% endcomment %}
     <span class="task-detail-eyebrow">{% if task.is_act_task %}Корректирующее мероприятие{% elif task.is_act_rejection_task or task.is_act_print_task %}Решение КО{% elif task.is_smk_task %}Мероприятие СМК{% elif task.is_bug_task %}Сообщение об ошибке{% else %}Решение протокола{% endif %}</span>
-    <div class="task-detail-statement__text user-text">{{ task.task_text|linebreaksbr }}</div>
+    <div class="task-detail-statement__text user-text" id="task-statement" data-task-statement>{{ task.task_text|linebreaksbr }}</div>
+    <button class="task-expand-text" type="button" data-task-expand aria-expanded="false" aria-controls="task-statement" hidden>Показать полностью</button>
     {% comment %}
     Корневая причина is context, not the work: folded under the statement and
     keyed on the source type, not merely on the relation being present — a
@@ -258,3 +262,5 @@ and a task is still completed with the execution comment and nothing attached.
 </div>
 
 {% endblock %}
+
+{% block scripts %}<script src="{% static 'js/task_workspace.js' %}?v=1"></script>{% endblock %}

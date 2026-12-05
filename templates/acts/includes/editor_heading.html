@@ -1,0 +1,9 @@
+<header class="act-form-page__header">
+    <a class="act-form-page__back" href="{{ back_url }}{{ back_query|default:'' }}" aria-label="Назад">
+        <svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M19 12H5M11 18l-6-6 6-6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/></svg>
+    </a>
+    <div>
+        <h1>{{ heading }}</h1>
+        {% if reference %}<p class="user-text">{{ reference }}</p>{% endif %}
+    </div>
+</header>

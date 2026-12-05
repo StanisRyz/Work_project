@@ -1,0 +1,19 @@
+{% load people %}
+<template data-task-quick="{{ row.task.pk }}">
+    <div class="task-quick-context">
+        <strong>№{{ row.task.pk }}</strong>
+        {% if row.state.variant %}
+            <span class="approval-status approval-status--{{ row.state.variant }}">{{ row.state.label }}</span>
+        {% else %}
+            <span class="status-badge status-badge--{{ row.state.badge }}">{{ row.state.label }}</span>
+        {% endif %}
+    </div>
+    <div class="task-quick-statement user-text" tabindex="0" aria-label="Задание">{{ row.task.task_text|linebreaksbr }}</div>
+    <dl class="task-quick-facts">
+        <dt>Тип задачи</dt><dd>{{ row.type_label }}</dd>
+        {% if row.source.url %}<dt>Источник</dt><dd><a class="table-link" href="{{ row.source.url }}">{{ row.source.label }}</a></dd>{% endif %}
+        <dt>Срок</dt><dd>{% include 'includes/due_date.html' with date=row.task.due_date done=row.task.status.is_final %}</dd>
+        <dt>Исполнители</dt><dd>{% for assignee in row.task.assignees.all %}{{ assignee.user|person_name }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</dd>
+    </dl>
+    <a class="link-button" data-task-quick-action href="{% url 'tasks:detail' row.task.pk %}{% if list_query %}?{{ list_query }}{% endif %}">{% if row.task.is_routing_task or row.task.is_board_task %}Открыть источник{% else %}Открыть задачу{% endif %}</a>
+</template>
