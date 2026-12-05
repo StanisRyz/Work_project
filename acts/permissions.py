@@ -96,6 +96,8 @@ def decidable_defects(act, user):
         return list(act.defects.all()) if can_apply_to_analysis(act, user) else []
     if not can_apply_ko_decision(act, user):
         return []
+    if workshops.is_rl_act(act):
+        return list(act.defects.all())
     policy = routing.routing_for_act(act)
     if policy is not None:
         scopes = policy.scopes_for(user)
@@ -108,8 +110,15 @@ def is_decided_this_round(defect, act):
     return routing.resolved_this_round(defect, act)
 
 
+RL_DECISION_ROLES = frozenset({UserProfile.Role.TO_RL, UserProfile.Role.TO})
+
+
 def pending_ko_roles(act):
-    """The КО roles still owing a decision on this act in the current round."""
+    """The roles still owing a decision in the current round."""
+    if workshops.is_rl_act(act):
+        return RL_DECISION_ROLES if any(
+            not is_decided_this_round(defect, act) for defect in act.defects.all()
+        ) else frozenset()
     roles = set()
     defects = list(act.defects.all())
     if not defects:
@@ -121,7 +130,9 @@ def pending_ko_roles(act):
 
 
 def ko_roles_for_act(act):
-    """Every КО role that decides some defect of this act."""
+    """Every role that can decide a defect of this act."""
+    if workshops.is_rl_act(act):
+        return RL_DECISION_ROLES
     defects = list(act.defects.all())
     if not defects:
         return KO_ROLES
@@ -310,7 +321,7 @@ def can_contribute_to_act(act, user):
             return True
         if status == 'CREATED_OTK' and can_work_on_created_otk_act(act, user):
             return True
-    if is_ko(user) and status == 'KO_REVIEW' and _has_ko_share(act, user):
+    if status == 'KO_REVIEW' and can_apply_ko_decision(act, user):
         return True
     if is_to(user) and _has_to_share(act, user) and (
         status == 'TO_ANALYSIS'
@@ -367,6 +378,8 @@ def can_apply_ko_decision(act, user):
         return named
     if has_full_act_access(user):
         return True
+    if workshops.is_rl_act(act):
+        return has_any_role(user, RL_DECISION_ROLES)
     return is_ko(user) and _has_ko_share(act, user)
 
 
@@ -463,17 +476,20 @@ def get_visible_acts_queryset(user):
         available_draft = initial & (Q(created_by=user) | ~Q(pk__in=eligible_authors))
         by_role |= available_draft | Q(status__code='OTK_REVIEW')
         named |= available_draft & ~routing.returned_otk_q()
+    rl_only = routing.rl_only_filter()
+    if has_any_role(user, RL_DECISION_ROLES):
+        by_role |= Q(status__code='KO_REVIEW', legacy_combined_to=False) & rl_only
     if is_ko(user):
         allowed = ko_workshops(user)
         if allowed is None:
-            by_role |= Q(status__code='KO_REVIEW')
+            by_role |= Q(status__code='KO_REVIEW') & ~rl_only
         else:
             waiting = (
                 ActDefect.objects.filter(Q(workshop__in=allowed) | Q(workshop=''))
                 .exclude(ko_round=F('act__ko_round'), ko_decision__gt='')
                 .values('act_id')
             )
-            by_role |= Q(status__code='KO_REVIEW', pk__in=waiting)
+            by_role |= Q(status__code='KO_REVIEW', pk__in=waiting) & ~rl_only
     if is_to(user):
         old_analysis = Q(status__code='TO_ANALYSIS')
         legacy_close = Q(status__code='ACTIONS_ASSIGNED', to_analysis_by=user)

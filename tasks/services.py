@@ -989,10 +989,10 @@ def cancel_document_tasks(tasks, *, actor, reason):
 # What the person is being asked to do, per stage. One sentence, no act number:
 # the task's source link leads to the act itself.
 WORKFLOW_STAGE_TEXT = {
-    Task.WorkflowStage.KO_REVIEW: 'Рассмотреть акт и внести решение КО.',
-    Task.WorkflowStage.TO_ANALYSIS: 'Выполнить анализ ТО по акту.',
-    Task.WorkflowStage.OTK_REVIEW: 'Проверить акт и утвердить его или вернуть в ТО.',
-    Task.WorkflowStage.OTK_REWORK: 'Доработать акт после возврата и передать его в КО.',
+    Task.WorkflowStage.KO_REVIEW: 'Рассмотреть акт и внести решения по дефектам.',
+    Task.WorkflowStage.TO_ANALYSIS: 'Выполнить анализ по акту.',
+    Task.WorkflowStage.OTK_REVIEW: 'Проверить акт и утвердить его или вернуть на анализ.',
+    Task.WorkflowStage.OTK_REWORK: 'Доработать акт после возврата и передать его на решение.',
 }
 
 
@@ -1074,7 +1074,7 @@ def create_act_workflow_task(act, stage, assignees, *, created_by, due_date=None
         act=act,
         workflow_stage=stage,
         task_text=(
-            'Выполнить проработку ТО: внести решения по дефектам и анализ.'
+            'Внести решения по дефектам и выполнить анализ по ранее начатому маршруту.'
             if stage == Task.WorkflowStage.TO_ANALYSIS and _combined_to_act(act)
             else WORKFLOW_STAGE_TEXT[stage]
         ),
@@ -1094,9 +1094,9 @@ SUBSTITUTABLE_WORKFLOW_STAGES = {
     'ko_mp': (Task.WorkflowStage.KO_REVIEW,),
     'ko_tr': (Task.WorkflowStage.KO_REVIEW,),
     'ko_pir': (Task.WorkflowStage.KO_REVIEW,),
-    'to': (Task.WorkflowStage.TO_ANALYSIS,),
+    'to': (Task.WorkflowStage.TO_ANALYSIS, Task.WorkflowStage.KO_REVIEW),
     'to_mp': (Task.WorkflowStage.TO_ANALYSIS,),
-    'to_rl': (Task.WorkflowStage.TO_ANALYSIS,),
+    'to_rl': (Task.WorkflowStage.TO_ANALYSIS, Task.WorkflowStage.KO_REVIEW),
     'to_tr': (Task.WorkflowStage.TO_ANALYSIS,),
 }
 

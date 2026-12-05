@@ -470,12 +470,18 @@ class ActViewTests(TestCase):
     def test_registry_filter_options_match_current_workflow_and_act_types(self):
         self.client.force_login(self.otk_user)
 
+        self.status_created.name = 'Сохранённая настройка заказчика'
+        self.status_created.save(update_fields=['name'])
         response = self.client.get(reverse('acts:list'))
 
         self.assertEqual(
             set(response.context['statuses'].values_list('code', flat=True)),
             {'CREATED_OTK', 'KO_REVIEW', 'TO_ANALYSIS', 'OTK_REVIEW', 'ARCHIVED'},
         )
+        labels = {item['id']: item['name'] for item in response.context['status_options']}
+        self.assertEqual(labels[self.status_created.pk], 'Создание ОТК')
+        self.status_created.refresh_from_db()
+        self.assertEqual(self.status_created.name, 'Сохранённая настройка заказчика')
         self.assertEqual(
             response.context['act_types'],
             Act.Type.choices,
@@ -754,7 +760,7 @@ class ActViewTests(TestCase):
         response = self.client.get(reverse('acts:detail', args=[act.pk]) + '?tab=work')
 
         self.assertContains(response, 'На проверку ОТК')
-        self.assertContains(response, 'Вернуть КО')
+        self.assertContains(response, 'Вернуть на решение')
         self.assertNotContains(response, 'Сохранить анализ ТО')
         self.assertNotContains(response, 'Внести анализ ТО')
         self.assertNotContains(response, '<button class="link-button link-button--danger" type="button" data-remove-root-analysis>')
@@ -786,7 +792,7 @@ class ActViewTests(TestCase):
 
         response = self.client.get(reverse('acts:detail', args=[act.pk]))
 
-        self.assertContains(response, 'Вернуть ТО')
+        self.assertContains(response, 'Вернуть на анализ')
         self.assertContains(response, 'Утвердить')
 
     def test_registry_scopes_keep_my_work_separate_from_the_global_archive(self):
@@ -1023,7 +1029,7 @@ class ActViewTests(TestCase):
         defect = ActDefect.objects.create(
             act=act, defect_type=self.defect_type, operation=self.operation, party_number='P-DETAIL',
             mp_type='OL', checked_quantity=25, nonconforming_quantity=3, description='Описание',
-            detected_at=timezone.localdate(), ko_decision=Act.KoDecision.PROHIBIT_USE, ko_comment='Комментарий КО',
+            detected_at=timezone.localdate(), ko_decision=Act.KoDecision.PROHIBIT_USE, ko_comment='Комментарий к решению',
         )
         self.client.force_login(self.manager_user)
 
@@ -1042,7 +1048,7 @@ class ActViewTests(TestCase):
         self.assertContains(response, str(self.defect_type))
         self.assertContains(response, 'P-DETAIL')
         self.assertContains(response, defect.get_ko_decision_display())
-        self.assertContains(response, 'Комментарий КО')
+        self.assertContains(response, 'Комментарий к решению')
         self.assertNotContains(response, 'процент')
         self.assertNotContains(response, 'form="ko-decision-form"', html=False)
 

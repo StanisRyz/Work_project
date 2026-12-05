@@ -1048,7 +1048,7 @@ def _task_source_context(task):
     if task.source_type == Task.SourceType.ACT_REJECTION and task.act_id:
         return f'Брак по акту {task.act.number}'
     if task.source_type == Task.SourceType.ACT_PRINT and task.act_id:
-        return f'Решение КО по акту {task.act.number}'
+        return f'Решение по акту {task.act.number}'
     if task.smk_source_id:
         return task.smk_source.label
     if task.document_version_id:
@@ -1104,11 +1104,13 @@ def _recipients_for_event(event_type, act):
 
 
 def notify_act_stage_reassigned(act, task, actor, recipients, revision):
+    from acts.stages import WORKFLOW_TASK_STAGE_LABELS
+
     return create_notifications(
         event_type=ACT_STAGE_EVENT_TYPES[task.workflow_stage],
         act=act, actor=actor, recipients=recipients,
         source_key=f'act-stage-assignment:{task.pk}:{revision}', exclude_actor=False,
-        context={'routing_stage': task.get_workflow_stage_display()},
+        context={'routing_stage': WORKFLOW_TASK_STAGE_LABELS[task.workflow_stage]},
     )
 
 
@@ -1487,33 +1489,33 @@ def _act_event_text(event_type, act):
     if uses_combined_to(act):
         combined_texts = {
             Notification.EventType.ACT_SENT_TO_TO: NotificationText(
-                f'Акт {number} передан на проработку ТО',
-                f'Акт {number} ожидает решений по дефектам и анализа технологического отдела.',
+                f'Акт {number} передан на анализ',
+                f'Акт {number} ожидает решений по дефектам и анализа по ранее начатому маршруту.',
                 'Внесите решения и анализ, назначьте мероприятия.',
             ),
             Notification.EventType.ACT_SENT_TO_OTK: NotificationText(
                 f'Акт {number} передан на проверку ОТК',
-                f'Проработка ТО по акту {number} завершена и ожидает проверки ОТК.',
-                'Проверьте решения и анализ, утвердите акт либо верните его в ТО.',
+                f'Решения и анализ по акту {number} ожидают проверки ОТК.',
+                'Проверьте решения и анализ, утвердите акт либо верните его на доработку.',
             ),
         }
         if event_type in combined_texts:
             return combined_texts[event_type]
     texts = {
         Notification.EventType.ACT_SENT_TO_KO: NotificationText(
-            f'Акт {number} передан в КО',
-            f'Акт {number} ожидает рассмотрения конструкторским отделом.',
-            'Рассмотрите акт и внесите решение КО.',
+            f'Акт {number} передан на решение',
+            f'Акт {number} ожидает решения по дефектам.',
+            'Рассмотрите акт и внесите решение.',
         ),
         Notification.EventType.ACT_SENT_TO_TO: NotificationText(
-            f'Акт {number} передан в ТО',
-            f'По акту {number} принято решение КО, требуется анализ технологического отдела.',
-            'Проведите анализ ТО и назначьте мероприятия.',
+            f'Акт {number} передан на анализ',
+            f'По акту {number} приняты решения по дефектам, требуется анализ.',
+            'Проведите анализ и назначьте мероприятия.',
         ),
         Notification.EventType.ACT_SENT_TO_OTK: NotificationText(
             f'Акт {number} передан на проверку ОТК',
-            f'Анализ ТО по акту {number} завершён и ожидает проверки ОТК.',
-            'Проверьте анализ и утвердите акт либо верните его в ТО.',
+            f'Анализ по акту {number} завершён и ожидает проверки ОТК.',
+            'Проверьте анализ и утвердите акт либо верните его на доработку.',
         ),
         Notification.EventType.ACT_RETURNED_TO_OTK: NotificationText(
             f'Акт {number} возвращён в ОТК',
@@ -1521,13 +1523,13 @@ def _act_event_text(event_type, act):
             'Ознакомьтесь с комментарием возврата и внесите исправления.',
         ),
         Notification.EventType.ACT_RETURNED_TO_KO: NotificationText(
-            f'Акт {number} возвращён в КО',
-            f'Акт {number} возвращён в КО на доработку.',
+            f'Акт {number} возвращён на решение',
+            f'Акт {number} возвращён на решение на доработку.',
             'Ознакомьтесь с комментарием возврата и уточните решение.',
         ),
         Notification.EventType.ACT_RETURNED_TO_TO: NotificationText(
-            f'Акт {number} возвращён в ТО',
-            f'Акт {number} возвращён в ТО на доработку.',
+            f'Акт {number} возвращён на анализ',
+            f'Акт {number} возвращён на анализ на доработку.',
             'Ознакомьтесь с комментарием возврата и уточните анализ.',
         ),
         Notification.EventType.ACTION_ASSIGNED: NotificationText(

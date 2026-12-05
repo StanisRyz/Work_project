@@ -272,7 +272,7 @@ class ActDetailFragmentTests(ActLiveMixin, TestCase):
         self.assertEqual(payload['status_code'], 'CREATED_OTK')
         # The route is the heading's; the side panel (`?part=side`) holds the
         # act's facts.
-        self.assertIn('Создан ОТК', payload['html'])
+        self.assertIn('Создание ОТК', payload['html'])
         self.assertIn('act-route__step--current', payload['html'])
         side = self.client.get(self.urls['summary'], {'part': 'side'}).json()
         self.assertIn('Сведения об акте', side['html'])
@@ -463,7 +463,7 @@ class ActWorkFragmentTests(ActLiveMixin, TestCase):
         self.assertEqual(payload['status_code'], 'CREATED_OTK')
         # The defect cards come from the same partial; the act's own facts
         # stand in the side panel of the summary fragment, on every tab.
-        self.assertIn('Дефекты и решение КО', payload['html'])
+        self.assertIn('<h2>Решение</h2>', payload['html'])
         summary = self.client.get(
             reverse('acts:live_summary_fragment', args=[self.act.pk]), {'part': 'side'}
         ).json()
@@ -474,7 +474,7 @@ class ActWorkFragmentTests(ActLiveMixin, TestCase):
         payload = self.client.get(self.url).json()
 
         # The OTK author may hand a CREATED_OTK act to KO.
-        self.assertIn('Передать в КО', payload['html'])
+        self.assertIn('Передать на решение', payload['html'])
         self.assertIn('data-workflow-submit', payload['html'])
         self.assertNotIn('Утвердить', payload['html'])
 
@@ -486,8 +486,8 @@ class ActWorkFragmentTests(ActLiveMixin, TestCase):
         payload = self.client.get(self.url).json()
 
         self.assertEqual(payload['status_code'], 'KO_REVIEW')
-        self.assertIn('Передать в ТО', payload['html'])
-        self.assertNotIn('Передать в КО', payload['html'])
+        self.assertIn('Передать на анализ', payload['html'])
+        self.assertNotIn('Передать на решение', payload['html'])
 
     def test_a_get_changes_nothing(self):
         self.client.get(self.url)

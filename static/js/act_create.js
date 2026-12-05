@@ -91,7 +91,6 @@ const initialiseActDefectFormset = (root) => {
         selectBlock(blocks.includes(activeBlock) ? activeBlock : blocks[0]);
     };
 
-    const firstRouteHint = actForm.querySelector('[data-form-route] li small')?.textContent;
 
     if (!list || !template || !addButton || !totalForms) {
         return;
@@ -285,31 +284,6 @@ const initialiseActDefectFormset = (root) => {
             [...select.options].forEach((option) => { option.disabled = option.value !== chosen; });
         });
         syncAllWorkshopVisibility();
-        const route = actForm.querySelector('[data-form-route]');
-        const routesConfig = formset.querySelector('#defect-workshop-routes');
-        const names = routesConfig ? JSON.parse(routesConfig.textContent)[chosen] : null;
-        if (route && names && (force || formset.dataset.legacyWorkshops !== 'true')) {
-            const steps = names.map((name, index) => {
-                const step = document.createElement('li');
-                step.className = `act-route__step act-route__step--${index ? 'future' : 'current'}`;
-                const marker = document.createElement('span');
-                marker.className = 'act-route__marker';
-                marker.textContent = index + 1;
-                const copy = document.createElement('span');
-                copy.className = 'act-route__copy';
-                const title = document.createElement('strong');
-                title.textContent = name;
-                copy.append(title);
-                if (index === 0 && firstRouteHint) {
-                    const hint = document.createElement('small');
-                    hint.textContent = firstRouteHint;
-                    copy.append(hint);
-                }
-                step.append(marker, copy);
-                return step;
-            });
-            route.replaceChildren(...steps);
-        }
     };
 
     const reindexForms = () => {

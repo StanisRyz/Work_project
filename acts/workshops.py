@@ -54,7 +54,6 @@ class WorkshopProfile:
     # Presentation only — the browser mirrors it, the backend never reads it.
     legend: str
     detected_at_group: str
-    combined_to: bool = False
 
     @property
     def non_applicable_fields(self):
@@ -80,7 +79,6 @@ class WorkshopProfile:
             'defect_types': list(self.defect_type_codes),
             'legend': self.legend,
             'detected_at_group': self.detected_at_group,
-            'combined_to': self.combined_to,
         }
 
 
@@ -157,7 +155,6 @@ RL_PROFILE = WorkshopProfile(
     defect_type_codes=tuple(code for code, _label in RL_DEFECT_TYPES),
     legend='Цех',
     detected_at_group='control',
-    combined_to=True,
 )
 
 WORKSHOP_PROFILES = {
@@ -221,11 +218,11 @@ def client_config():
     return {code: profile.as_client_config() for code, profile in WORKSHOP_PROFILES.items()}
 
 
-def uses_combined_to(act):
-    """Only a homogeneous act can use the combined decision/analysis route.
+def is_rl_act(act):
+    """Only acts whose defects all belong to РЛ use its distinct assignments."""
+    return {defect.workshop for defect in act.defects.all()} == {RL_SHOP}
 
-    Historical mixed acts retain their original route; no first-defect summary
-    is inferred and no stored data is rewritten.
-    """
-    profiles = [get_profile(defect.workshop) for defect in act.defects.all()]
-    return bool(profiles) and all(profile and profile.combined_to for profile in profiles)
+
+def uses_combined_to(act):
+    """Acts already in the old РЛ workflow keep it until their next return."""
+    return act.legacy_combined_to and is_rl_act(act)

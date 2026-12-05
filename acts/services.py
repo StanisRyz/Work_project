@@ -35,7 +35,7 @@ from .permissions import (
     decidable_defects,
     is_act_admin,
     is_decided_this_round,
-    KO_ROLES,
+    ko_roles_for_act,
     ko_workshops,
     to_roles_for_act,
     to_workshops,
@@ -218,28 +218,28 @@ def send_to_ko(act, user):
     with _workflow_logging('send_to_ko', act, user) as log_state, transaction.atomic():
         act = lock_act_for_update(act)
         if not can_send_to_ko(act, user):
-            raise ActWorkflowError('Передача акта в КО недоступна для вашей роли или текущего статуса.')
+            raise ActWorkflowError('Передача акта на решение недоступна для вашей роли или текущего этапа.')
         _require_status(act, 'CREATED_OTK')
         from_status = act.status
-        combined = workshops.uses_combined_to(act)
-        to_status = _get_required_status('TO_ANALYSIS' if combined else 'KO_REVIEW')
+        to_status = _get_required_status('KO_REVIEW')
         log_state['act_id'] = act.pk
         log_state['previous_status'] = _status_code_of(from_status)
         log_state['next_status'] = _status_code_of(to_status)
         act.status = to_status
         # A new КО round: decisions from an earlier one no longer count.
         act.ko_round += 1
-        act.save(update_fields=['status', 'ko_round', 'updated_at'])
+        act.legacy_combined_to = False
+        act.save(update_fields=['status', 'ko_round', 'legacy_combined_to', 'updated_at'])
         add_act_history_event(
             act,
             user,
-            ActHistoryEvent.EventType.SENT_TO_TO if combined else ActHistoryEvent.EventType.SENT_TO_KO,
-            'Акт передан на проработку ТО.' if combined else 'Акт передан в КО для рассмотрения.',
+            ActHistoryEvent.EventType.SENT_TO_KO,
+            'Акт передан на этап «Решение».',
             from_status=from_status,
             to_status=to_status,
         )
         _move_act_workflow_task(
-            act, 'TO_ANALYSIS' if combined else 'KO_REVIEW', user, reason='sent_to_ko'
+            act, 'KO_REVIEW', user, reason='sent_to_ko'
         )
     return act
 
@@ -268,7 +268,7 @@ def apply_ko_decision(act, user, defect_decisions):
     with _workflow_logging('apply_ko_decision', act, user) as log_state, transaction.atomic():
         act = lock_act_for_update(act)
         if not can_apply_ko_decision(act, user):
-            raise ActWorkflowError('Решение КО недоступно для вашей роли или текущего статуса.')
+            raise ActWorkflowError('Решение недоступно для вашей роли или текущего этапа.')
         _require_status(act, 'KO_REVIEW')
         if not act.ko_round:
             # An act that entered КО before rounds were counted.
@@ -293,17 +293,17 @@ def apply_ko_decision(act, user, defect_decisions):
                 or set(received_ids) != owned_ids
                 or not owned_ids <= set(current_defects)
             ):
-                raise ActWorkflowError('Необходимо внести решение КО по каждому своему дефекту.')
+                raise ActWorkflowError('Необходимо внести решение по каждому своему дефекту.')
             # Replace any stale instance the caller passed with the locked one.
             defect_decisions = [
                 (current_defects[defect.pk], decision, comment, impact)
                 for defect, decision, comment, impact in defect_decisions
             ]
         elif len(defect_decisions) != 1 or defect_decisions[0][0] is not None:
-            raise ActWorkflowError('Необходимо внести решение КО по каждому дефекту.')
+            raise ActWorkflowError('Необходимо внести решение по каждому дефекту.')
         for _defect, decision, _comment, _impact in defect_decisions:
             if decision not in Act.KoDecision.new_values():
-                raise ActWorkflowError('Недопустимое решение КО.')
+                raise ActWorkflowError('Недопустимое решение.')
         # «Анализ влияния отклонений» — после проверки самих решений и до любой
         # записи, так что отказ не оставляет половины внесённых решений. Правило
         # спрашивается здесь, под блокировкой строки акта: форма задаёт тот же
@@ -325,12 +325,12 @@ def apply_ko_decision(act, user, defect_decisions):
                     'ko_decision', 'ko_comment', 'ko_decision_by', 'ko_decision_at',
                     'ko_round', *quality_impact.FIELDS, 'updated_at',
                 ])
-                message = f'Решение КО по дефекту «{defect.defect_type}»: {defect.get_ko_decision_display()}.'
+                message = f'Решение по дефекту «{defect.defect_type}»: {defect.get_ko_decision_display()}.'
                 checked = len(quality_impact.describe(impact))
                 if checked:
                     message = f'{message} Анализ влияния отклонений: пунктов — {checked}.'
             else:
-                message = f'Решение КО внесено: {Act.KoDecision(decision).label}.'
+                message = f'Решение внесено: {Act.KoDecision(decision).label}.'
             add_act_history_event(act, user, ActHistoryEvent.EventType.KO_DECISION_APPLIED, message)
 
         # Every defect of the act, as the database now holds them, in its order.
@@ -374,7 +374,7 @@ def apply_ko_decision(act, user, defect_decisions):
             act,
             user,
             ActHistoryEvent.EventType.SENT_TO_TO,
-            'Акт передан в ТО для анализа.',
+            'Акт передан на этап «Анализ».',
             from_status=from_status,
             to_status=to_status,
         )
@@ -506,7 +506,8 @@ def return_to_otk(act, user, return_comment):
         log_state['previous_status'] = _status_code_of(from_status)
         log_state['next_status'] = _status_code_of(to_status)
         act.status = to_status
-        act.save(update_fields=['status', 'updated_at'])
+        act.legacy_combined_to = False
+        act.save(update_fields=['status', 'legacy_combined_to', 'updated_at'])
         add_act_history_event(
             act,
             user,
@@ -525,10 +526,10 @@ def apply_to_analysis(act, user, root_cause, action_summary):
     with _workflow_logging('apply_to_analysis', act, user) as log_state, transaction.atomic():
         act = lock_act_for_update(act)
         if not can_apply_to_analysis(act, user):
-            raise ActWorkflowError('Анализ ТО недоступен для вашей роли или текущего статуса.')
+            raise ActWorkflowError('Анализ недоступен для вашей роли или текущего этапа.')
         _require_status(act, 'TO_ANALYSIS')
-        if workshops.uses_combined_to(act):
-            raise ActWorkflowError('Проработка ТО требует решений по всем дефектам и корректирующих мероприятий.')
+        if workshops.is_rl_act(act):
+            raise ActWorkflowError('Для РЛ заполните причины и корректирующие мероприятия.')
         from_status = act.status
         to_status = _get_required_status('OTK_REVIEW')
         log_state['act_id'] = act.pk
@@ -553,7 +554,7 @@ def apply_to_analysis(act, user, root_cause, action_summary):
             act,
             user,
             ActHistoryEvent.EventType.TO_ANALYSIS_APPLIED,
-            'Анализ ТО внесён, мероприятия ожидают дальнейшей проработки.',
+            'Анализ внесён, мероприятия ожидают дальнейшей проработки.',
             from_status=from_status,
             to_status=to_status,
         )
@@ -569,13 +570,15 @@ def apply_structured_to_analysis(act, user, analysis_data, *, defect_decisions=N
     ) as log_state, transaction.atomic():
         act = lock_act_for_update(act)
         if not can_apply_to_analysis(act, user):
-            raise ActWorkflowError('Анализ ТО недоступен для вашей роли или текущего статуса.')
+            raise ActWorkflowError('Анализ недоступен для вашей роли или текущего этапа.')
         _require_status(act, 'TO_ANALYSIS')
         if not analysis_data or any(not item['actions'] for item in analysis_data):
             raise ActWorkflowError('Добавьте корневую причину и корректирующее мероприятие.')
         combined = workshops.uses_combined_to(act)
         if combined:
             _apply_combined_to_decisions(act, user, defect_decisions)
+        else:
+            _require_current_rl_decisions(act)
         from_status = act.status
         to_status = _get_required_status('OTK_REVIEW')
         log_state['act_id'] = act.pk
@@ -648,7 +651,7 @@ def apply_structured_to_analysis(act, user, analysis_data, *, defect_decisions=N
             user,
             ActHistoryEvent.EventType.TO_ANALYSIS_APPLIED,
             'Проработка ТО внесена: решения и анализ сохранены.' if combined
-            else 'Анализ ТО внесён, мероприятия ожидают дальнейшей проработки.',
+            else 'Анализ внесён, мероприятия ожидают дальнейшей проработки.',
             from_status=from_status,
             to_status=to_status,
         )
@@ -658,6 +661,17 @@ def apply_structured_to_analysis(act, user, analysis_data, *, defect_decisions=N
         if combined:
             _ensure_print_task(act, user)
     return act
+
+
+def _rl_decision_is_missing(act):
+    return workshops.is_rl_act(act) and any(
+        not is_decided_this_round(defect, act) for defect in act.defects.all()
+    )
+
+
+def _require_current_rl_decisions(act):
+    if _rl_decision_is_missing(act):
+        raise ActWorkflowError('По каждому дефекту РЛ требуется решение текущего раунда.')
 
 
 def _apply_combined_to_decisions(act, user, defect_decisions):
@@ -706,7 +720,7 @@ def return_to_ko(act, user, return_comment):
     with _workflow_logging('return_to_ko', act, user) as log_state, transaction.atomic():
         act = lock_act_for_update(act)
         if not can_return_to_ko(act, user):
-            raise ActWorkflowError('Возврат акта в КО недоступен для вашей роли или текущего статуса.')
+            raise ActWorkflowError('Возврат на решение недоступен для вашей роли или текущего этапа.')
         _require_status(act, 'TO_ANALYSIS')
         from_status = act.status
         to_status = _get_required_status('KO_REVIEW')
@@ -722,7 +736,7 @@ def return_to_ko(act, user, return_comment):
             act,
             user,
             ActHistoryEvent.EventType.RETURNED_TO_KO,
-            'Акт возвращён в КО на доработку.',
+            'Акт возвращён на этап «Решение».',
             from_status=from_status,
             to_status=to_status,
         )
@@ -739,28 +753,33 @@ def return_to_to(act, user, return_comment):
     with _workflow_logging('return_to_to', act, user) as log_state, transaction.atomic():
         act = lock_act_for_update(act)
         if not can_return_to_to(act, user):
-            raise ActWorkflowError('Возврат акта в ТО недоступен для вашей роли или текущего статуса.')
+            raise ActWorkflowError('Возврат на анализ недоступен для вашей роли или текущего этапа.')
         _require_status(act, 'OTK_REVIEW')
         from_status = act.status
-        to_status = _get_required_status('TO_ANALYSIS')
+        # A legacy round can finish as it started. A return starts independent
+        # work: keep already confirmed decisions and route missing ones first.
+        missing_decision = _rl_decision_is_missing(act)
+        next_stage = 'KO_REVIEW' if missing_decision else 'TO_ANALYSIS'
+        to_status = _get_required_status(next_stage)
         log_state['act_id'] = act.pk
         log_state['previous_status'] = _status_code_of(from_status)
         log_state['next_status'] = _status_code_of(to_status)
         add_act_comment(act, user, return_comment, notify=False)
         act.status = to_status
-        if workshops.uses_combined_to(act):
+        act.legacy_combined_to = False
+        if missing_decision:
             act.ko_round += 1
-        act.save(update_fields=['status', 'ko_round', 'updated_at'])
+        act.save(update_fields=['status', 'ko_round', 'legacy_combined_to', 'updated_at'])
         add_act_history_event(
             act,
             user,
-            ActHistoryEvent.EventType.RETURNED_TO_TO,
-            'Акт возвращён в ТО на доработку.',
+            ActHistoryEvent.EventType.RETURNED_TO_KO if missing_decision else ActHistoryEvent.EventType.RETURNED_TO_TO,
+            'Акт возвращён на этап «Решение».' if missing_decision else 'Акт возвращён на этап «Анализ».',
             from_status=from_status,
             to_status=to_status,
         )
         _move_act_workflow_task(
-            act, 'TO_ANALYSIS', user, reason='returned_to_to'
+            act, next_stage, user, reason='returned_to_ko' if missing_decision else 'returned_to_to'
         )
     return act
 
@@ -771,6 +790,7 @@ def approve_act(act, user):
         if not can_approve_act(act, user):
             raise ActWorkflowError('Утверждение акта недоступно для вашей роли или текущего статуса.')
         _require_status(act, 'OTK_REVIEW')
+        _require_current_rl_decisions(act)
         # Re-read the structure under lock: departments, assignees and due dates
         # are validated against current data, not against a stale request copy.
         _root_ids, action_ids = _lock_act_root_analyses(act)
@@ -918,6 +938,10 @@ def describe_acting_substitution(act, user, event_type, from_status=None):
         and getattr(from_status, 'code', '') == 'CREATED_OTK'
     ):
         role = UserProfile.Role.OTK
+    if event_type == ActHistoryEvent.EventType.RETURNED_TO_KO and getattr(from_status, 'code', '') == 'OTK_REVIEW':
+        role = UserProfile.Role.OTK
+    if event_type == ActHistoryEvent.EventType.RETURNED_TO_OTK and getattr(from_status, 'code', '') == 'TO_ANALYSIS':
+        role = UserProfile.Role.TO
     if role is None:
         status = from_status or getattr(act, 'status', None)
         role = _STATUS_ROLES.get(getattr(status, 'code', ''))
@@ -927,7 +951,7 @@ def describe_acting_substitution(act, user, event_type, from_status=None):
     if role == UserProfile.Role.KO and workshops.uses_combined_to(act):
         needed = to_roles_for_act(act)
     elif role == UserProfile.Role.KO:
-        needed = KO_ROLES
+        needed = ko_roles_for_act(act)
     elif role == UserProfile.Role.TO:
         needed = to_roles_for_act(act)
     else:

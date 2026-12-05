@@ -773,7 +773,7 @@ class NotificationSourceTests(NotificationTestMixin, TestCase):
         self.assertIsNone(notification.related_protocol_id)
         self.assertIsNone(notification.related_task_id)
         # Same text, same act link, same «открыть» caption as before.
-        self.assertEqual(notification.title, f'Акт {act.number} передан в КО')
+        self.assertEqual(notification.title, f'Акт {act.number} передан на решение')
         self.assertEqual(notification.related_url, reverse('acts:detail', args=[act.pk]))
         self.assertEqual(notification.related_label, 'Открыть акт')
         # Email eligibility and read state are untouched by the generalization.

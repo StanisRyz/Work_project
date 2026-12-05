@@ -31,9 +31,9 @@ so it is safe to replace live.
                 none and name the decision that produced them instead.
                 {% endcomment %}
                 {% if task.is_act_rejection_task %}
-                <td><span class="user-text">Решение КО: запретить использование</span></td>
+                <td><span class="user-text">Решение: запретить использование</span></td>
                 {% elif task.is_act_print_task %}
-                <td><span class="user-text">Решение КО</span></td>
+                <td><span class="user-text">Решение</span></td>
                 {% else %}
                 <td><span class="user-text text-clamp-3" title="{{ task.root_analysis.root_cause|default:'—' }}">{{ task.root_analysis.root_cause|default:'—' }}</span></td>
                 {% endif %}

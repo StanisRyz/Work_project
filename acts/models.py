@@ -12,6 +12,7 @@ from ecosystem.workdays import add_working_days
 from references.models import ActStatus, DefectType, Operation, Priority
 from accounts.models import Department
 
+from . import stages
 from .workshops import PIR_SHOP, RL_SHOP
 
 
@@ -194,6 +195,7 @@ class Act(models.Model):
     # moves on to ТО once every defect carries a decision *of this round*
     # (`ActDefect.ko_round`), so an earlier round's decision never counts.
     ko_round = models.PositiveIntegerField('Раунд решения КО', default=0)
+    legacy_combined_to = models.BooleanField(default=False, editable=False)
     to_root_cause = models.TextField('Корневая причина', blank=True)
     to_action_summary = models.TextField('Предлагаемые мероприятия', blank=True)
     to_analysis_by = models.ForeignKey(
@@ -237,11 +239,7 @@ class Act(models.Model):
 
     @property
     def workflow_status_label(self):
-        from .workshops import uses_combined_to
-
-        if self.status.code == 'TO_ANALYSIS' and uses_combined_to(self):
-            return 'На проработке ТО'
-        return self.status.name
+        return stages.status_label(self.status)
 
 
 class ActDefect(models.Model):
@@ -576,6 +574,22 @@ class ActHistoryEvent(models.Model):
         verbose_name = 'Событие истории акта'
         verbose_name_plural = 'События истории актов'
 
+    @property
+    def display_event_title(self):
+        # The recorded message identifies older combined events even after a
+        # return cleared the act's compatibility flag.
+        if self.event_type == self.EventType.KO_DECISION_APPLIED:
+            if self.message.startswith('Решение ТО '):
+                return 'Решение ТО внесено'
+            if self.message.startswith(('Решение по дефекту', 'Решение внесено:')):
+                return f'{stages.DECISION} внесено'
+        if self.event_type == self.EventType.TO_ANALYSIS_APPLIED:
+            if self.message.startswith('Проработка ТО '):
+                return 'Проработка ТО внесена'
+            if self.message.startswith('Анализ внесён'):
+                return f'{stages.ANALYSIS} внесён'
+        return self.get_event_type_display()
+
     def __str__(self):
         return f'{self.act.number}: {self.get_event_type_display()}'
 
@@ -660,15 +674,16 @@ class ActWorkflowRouting(models.Model):
 
 class ActWorkflowResponsibility(models.Model):
     class Scope(models.TextChoices):
-        KO_MP = 'KO_MP', 'КО · МП'
-        KO_PIR = 'KO_PIR', 'КО · ПиР'
-        KO_LEGACY = 'KO_LEGACY', 'КО · прочие дефекты старых актов'
-        TO_MP = 'TO_MP', 'ТО · МП'
-        TO_PIR = 'TO_PIR', 'ТО · ПиР'
-        TO_RL = 'TO_RL', 'ТО · РЛ (решение и анализ)'
-        TO_MIXED = 'TO_MIXED', 'ТО · смешанные и старые акты'
-        OTK_REWORK = 'OTK_REWORK', 'ОТК · доработка после возврата'
-        OTK_REVIEW = 'OTK_REVIEW', 'ОТК · итоговая проверка'
+        KO_MP = 'KO_MP', f'{stages.DECISION} · МП'
+        KO_PIR = 'KO_PIR', f'{stages.DECISION} · ПиР'
+        KO_RL = 'KO_RL', f'{stages.DECISION} · РЛ'
+        KO_LEGACY = 'KO_LEGACY', f'{stages.DECISION} · прочие дефекты смешанных и старых актов'
+        TO_MP = 'TO_MP', f'{stages.ANALYSIS} · МП'
+        TO_PIR = 'TO_PIR', f'{stages.ANALYSIS} · ПиР'
+        TO_RL = 'TO_RL', f'{stages.ANALYSIS} · РЛ'
+        TO_MIXED = 'TO_MIXED', f'{stages.ANALYSIS} · смешанные и старые акты'
+        OTK_REWORK = 'OTK_REWORK', stages.REWORK
+        OTK_REVIEW = 'OTK_REVIEW', stages.REVIEW
 
     scope = models.CharField('Область работы', max_length=16, choices=Scope.choices)
     profile = models.ForeignKey(
@@ -681,7 +696,7 @@ class ActWorkflowResponsibility(models.Model):
             models.UniqueConstraint(fields=['scope', 'profile'], name='unique_act_workflow_responsibility'),
             models.CheckConstraint(
                 condition=models.Q(scope__in=[
-                    'KO_MP', 'KO_PIR', 'KO_LEGACY', 'TO_MP', 'TO_PIR',
+                    'KO_MP', 'KO_PIR', 'KO_RL', 'KO_LEGACY', 'TO_MP', 'TO_PIR',
                     'TO_RL', 'TO_MIXED', 'OTK_REWORK', 'OTK_REVIEW',
                 ]),
                 name='known_act_workflow_responsibility_scope',

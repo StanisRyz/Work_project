@@ -11,6 +11,7 @@ from django.utils import timezone
 from references.models import ActStatus
 
 from .models import Act
+from .stages import ACT_STAGE_LABELS, status_label
 from .workshops import uses_combined_to
 from .permissions import (
     can_clear_all_acts,
@@ -57,13 +58,8 @@ def _ordering(sort, scope):
     return sort, [f'{prefix}{column}' for column in columns] + [f'{prefix}pk']
 
 # The route the act travels, and which step each status sits on.
-ROUTE_STEPS = (
-    ('Создан ОТК', 'CREATED_OTK'),
-    ('Рассмотрение КО', 'KO_REVIEW'),
-    ('Анализ ТО', 'TO_ANALYSIS'),
-    ('Проверка ОТК', 'OTK_REVIEW'),
-    ('Архивирован', 'ARCHIVED'),
-)
+ROUTE_STEPS = tuple((name, code) for code, name in ACT_STAGE_LABELS.items())
+
 
 ROUTE_INDEX = {
     'CREATED_OTK': 0,
@@ -77,10 +73,7 @@ ROUTE_INDEX = {
 
 def route_definition(combined=False):
     if combined:
-        return tuple(
-            ('Проработка ТО' if code == 'TO_ANALYSIS' else name, code)
-            for name, code in ROUTE_STEPS if code != 'KO_REVIEW'
-        )
+        return tuple((name, code) for name, code in ROUTE_STEPS if code != 'KO_REVIEW')
     return ROUTE_STEPS
 
 
@@ -162,6 +155,9 @@ def build_act_list_state(user, query_params):
         key: str(status_ids.get(code, '')) for key, code in KPI_STATUS_CODES.items()
     }
 
+    statuses = ActStatus.objects.filter(is_active=True).exclude(
+        code__in={'ACTIONS_ASSIGNED', 'CLOSED', 'CANCELLED'}
+    )
     return {
         # `distinct=True`: the ЗНП search joins the defects table, which would
         # otherwise multiply the count.
@@ -177,9 +173,9 @@ def build_act_list_state(user, query_params):
         'today': today,
         'has_visible_acts': has_visible_acts,
         'has_filters': has_filters,
-        'statuses': ActStatus.objects.filter(is_active=True).exclude(
-            code__in={'ACTIONS_ASSIGNED', 'CLOSED', 'CANCELLED'}
-        ),
+        'statuses': statuses,
+        'status_options': [{'id': item.pk, 'name': status_label(item)} for item in statuses],
+        'stage_labels': ACT_STAGE_LABELS,
         'act_types': Act.Type.choices,
         'selected': {
             'scope': scope,

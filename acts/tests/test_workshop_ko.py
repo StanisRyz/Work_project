@@ -180,8 +180,8 @@ class WorkshopKoTests(TestCase):
         forms = [row['ko_form'] for row in page.context['defect_decision_rows']]
         self.assertIsNotNone(forms[0])
         self.assertIsNone(forms[1])
-        self.assertContains(page, 'Ожидает решения КО ЦПиР')
-        self.assertContains(page, 'Сохранить решения КО')
+        self.assertContains(page, 'Ожидает решения · КО ЦПиР')
+        self.assertContains(page, 'Сохранить решения')
 
         response = self.client.post(
             reverse('acts:ko_decision', args=[act.pk]),
@@ -197,7 +197,7 @@ class WorkshopKoTests(TestCase):
             follow=True,
         )
 
-        self.assertContains(response, 'Акт перейдёт в ТО после решения: КО ЦПиР')
+        self.assertContains(response, 'Акт перейдёт на анализ, когда будут готовы остальные решения: КО ЦПиР')
         mp.refresh_from_db()
         self.assertEqual(mp.ko_decision, DECIDE)
         pir.refresh_from_db()
@@ -210,8 +210,8 @@ class WorkshopKoTests(TestCase):
 
         page = self.client.get(reverse('acts:detail', args=[act.pk]))
 
-        self.assertContains(page, 'Передать в ТО')
-        self.assertNotContains(page, 'Сохранить решения КО')
+        self.assertContains(page, 'Передать на анализ')
+        self.assertNotContains(page, 'Сохранить решения')
 
 
 class RetiredKoRoleTests(TestCase):

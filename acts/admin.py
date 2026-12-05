@@ -9,7 +9,7 @@ from django.template.response import TemplateResponse
 
 from ecosystem.admin import ReadOnlyAdminMixin
 
-from . import routing
+from . import routing, stages
 from .models import (
     Act, ActAttachment, ActComment, ActDefect, ActHistoryEvent,
     ActWorkflowResponsibility, ActWorkflowRouting,
@@ -232,7 +232,7 @@ class ActWorkflowRoutingAdmin(admin.ModelAdmin):
             'enabled': settings.enabled,
             'groups': [
                 (heading, [form[scope] for scope in routing.Scope if scope.startswith(prefix)])
-                for prefix, heading in (('KO_', 'Решение КО'), ('TO_', 'Анализ ТО'), ('OTK_', 'Работа ОТК'))
+                for prefix, heading in (('KO_', stages.DECISION), ('TO_', stages.ANALYSIS), ('OTK_', 'Работа ОТК'))
             ],
         }
         return TemplateResponse(

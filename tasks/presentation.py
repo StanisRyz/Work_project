@@ -138,14 +138,15 @@ def describe_task_type(task):
     """«Тип задачи» for the registry and the task page.
 
     An `ACT_WORKFLOW` row names the stage it stands for — «Этап обработки акта:
-    рассмотрение КО» — because four of them share one source type and the act
+    решение» — because four of them share one source type and the act
     number alone does not say what is being asked. Read from the stored
     `workflow_stage`, so an archived entry keeps its historical meaning.
     """
     label = task.get_source_type_display()
     if task.source_type == Task.SourceType.ACT_WORKFLOW and task.workflow_stage:
-        stage = task.get_workflow_stage_display()
-        # Only the first letter: «рассмотрение КО», never «рассмотрение ко».
+        from acts.stages import WORKFLOW_TASK_STAGE_LABELS
+        stage = WORKFLOW_TASK_STAGE_LABELS.get(task.workflow_stage, task.get_workflow_stage_display())
+        # Only the first letter: «решение», never «рассмотрение ко».
         return f'{label}: {stage[:1].lower()}{stage[1:]}'
     return label
 

@@ -2,13 +2,13 @@
   "act-registry": {
     "path": "images/guide/act-registry.webp",
     "width": 1040,
-    "height": 525,
+    "height": 510,
     "x": 20.86,
-    "y": 42.52,
-    "w": 35.28,
-    "h": 7.14,
+    "y": 43.77,
+    "w": 35.27,
+    "h": 7.35,
     "target": "Поиск в реестре актов",
-    "alt": "Реестр и поиск по ЗНП или акту"
+    "alt": "Реестр актов с новыми названиями этапов"
   },
   "admin-accounts": {
     "path": "images/guide/admin-accounts.webp",

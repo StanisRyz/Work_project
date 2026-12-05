@@ -11,7 +11,7 @@ from accounts.models import UserProfile
 from ecosystem.logging_utils import log_event
 from realtime.emitters import emit_act_updated
 
-from . import routing, workshops
+from . import routing
 from .models import Act, ActWorkflowResponsibility, ActWorkflowRouting
 from .permissions import is_act_admin
 
@@ -124,11 +124,6 @@ def _sync_open_acts(policy, revision, actor):
     count = 0
     for act in acts:
         stage = routing.current_stage(act)
-        if stage == 'KO_REVIEW' and workshops.uses_combined_to(act):
-            raise ValidationError(
-                f'Акт {act.number} находится на этапе КО, хотя все его дефекты относятся к РЛ. '
-                'Проверьте состояние акта перед включением именных назначений.'
-            )
         expected = policy.user_ids(act, stage)
         if not expected:
             raise ValidationError(f'У акта {act.number} нет ответственного на текущем этапе.')

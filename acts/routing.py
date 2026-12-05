@@ -81,6 +81,13 @@ def ko_scope(defect):
     return KO_BY_WORKSHOP.get(defect.workshop, Scope.KO_LEGACY)
 
 
+def rl_only_filter():
+    defects = ActDefect.objects.filter(act_id=OuterRef('pk'))
+    return Q(Exists(defects.filter(workshop=workshops.RL_SHOP))) & ~Q(
+        Exists(defects.exclude(workshop=workshops.RL_SHOP))
+    )
+
+
 def resolved_this_round(defect, act):
     return bool(act.ko_round and defect.ko_round == act.ko_round and defect.ko_decision)
 
@@ -116,7 +123,10 @@ class NamedActRouting:
             defects = list(act.defects.all())
             if not defects:
                 return {Scope.KO_LEGACY}
-            return {ko_scope(defect) for defect in defects if not resolved_this_round(defect, act)}
+            pending = [defect for defect in defects if not resolved_this_round(defect, act)]
+            if {defect.workshop for defect in defects} == {workshops.RL_SHOP}:
+                return {Scope.KO_RL} if pending and not act.legacy_combined_to else set()
+            return {ko_scope(defect) for defect in pending}
         if stage == 'TO_ANALYSIS':
             return {to_scope(act)}
         if stage in ('OTK_REWORK', 'OTK_REVIEW'):
@@ -169,7 +179,9 @@ def work_filter(user):
     )
     for workshop, scope in KO_BY_WORKSHOP.items():
         ko_condition |= owns(scope) & Q(Exists(pending.filter(workshop=workshop)))
-    condition |= Q(status__code='KO_REVIEW') & ko_condition
+    rl_only = rl_only_filter()
+    rl_decision = rl_only & Q(legacy_combined_to=False) & owns(Scope.KO_RL) & Q(Exists(pending))
+    condition |= Q(status__code='KO_REVIEW') & ((~rl_only & ko_condition) | rl_decision)
 
     to_condition = Q(pk__in=[])
     single_workshop = Q(pk__in=[])

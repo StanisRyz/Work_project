@@ -315,24 +315,32 @@ class NamedRoutingTests(TestCase):
         self.post_as(analyst, 'to_analysis', act, analysis_post(self.action_owner))
         self.assertEqual(act.status.code, 'OTK_REVIEW')
 
-    def test_combined_rl_and_multiple_active_owners(self):
-        first = self.roster[routing.Scope.TO_RL][0]
+    def test_rl_decision_and_analysis_have_independent_named_owners(self):
+        decider = self.roster[routing.Scope.KO_RL][0]
+        legacy = self.roster[routing.Scope.KO_LEGACY][0]
+        analyst = self.roster[routing.Scope.TO_RL][0]
         second = employee('route_rl_partner')
         act = make_act(self.author, workshops.RL_SHOP, workshops.RL_SHOP)
-        self.configure(updates={routing.Scope.TO_RL: [first, second]})
+        self.configure(updates={routing.Scope.KO_RL: [decider, second]})
         self.post_as(self.author, 'send_to_ko', act)
-        self.check_queue(act, first, second)
+        self.assertEqual(act.status.code, 'KO_REVIEW')
+        self.check_queue(act, decider, second)
+        for outsider in (legacy, analyst):
+            self.assertFalse(get_visible_acts_queryset(outsider).filter(pk=act.pk).exists())
+            self.post_as(outsider, 'ko_decision', act, decision_post(list(act.defects.all())), status=404)
+        self.post_as(second, 'ko_decision', act, decision_post(list(act.defects.all())))
         self.assertEqual(act.status.code, 'TO_ANALYSIS')
-        self.assertFalse(act.tasks.filter(workflow_stage='KO_REVIEW').exists())
-        for user in (first, second):
-            self.assertTrue(can_view_act(act, user))
-        self.post_as(second, 'to_analysis', act, analysis_post(self.action_owner, defects=list(act.defects.all())))
+        self.check_queue(act, analyst)
+        self.post_as(analyst, 'to_analysis', act, analysis_post(self.action_owner))
         self.assertEqual(act.status.code, 'OTK_REVIEW')
-        self.assertEqual(act.to_analysis_by, second)
+        self.assertEqual(act.to_analysis_by, analyst)
         self.assertEqual(set(act.defects.values_list('ko_decision_by_id', flat=True)), {second.pk})
 
     def test_activation_rolls_back_if_an_open_act_cannot_be_routed(self):
         inconsistent = make_act(self.author, workshops.RL_SHOP, status='KO_REVIEW')
+        inconsistent.ko_round = 1
+        inconsistent.save(update_fields=['ko_round'])
+        inconsistent.defects.update(ko_round=1, ko_decision=Act.KoDecision.PROHIBIT_USE)
         res = self.configure(status=400)
         self.assertContains(res, inconsistent.number, status_code=400)
         self.assertFalse(ActWorkflowRouting.objects.get().enabled)

@@ -20,7 +20,7 @@ from realtime.auth import realtime_login_required
 from realtime.emitters import emit_act_created
 from realtime.fragments import LIVE_REVISION_PLACEHOLDER, content_revision
 
-from . import quality_impact, workshops
+from . import quality_impact, routing, stages, workshops
 from .forms import (
     ActAttachmentForm,
     ActCloseForm,
@@ -285,19 +285,8 @@ def act_clear_all(request):
     return redirect('acts:list')
 
 
-def _act_form_route_context(formset):
-    profile = formset.forms[0].workshop_profile if formset.forms else None
-    combined = bool(profile and profile.combined_to and not formset.has_legacy_workshops)
-    return {
-        'route_names': [name for name, _code in route_definition(combined)],
-        'workshop_routes': {
-            '': [name for name, _code in route_definition()],
-            **{
-                code: [name for name, _code in route_definition(profile.combined_to)]
-                for code, profile in workshops.WORKSHOP_PROFILES.items()
-            },
-        },
-    }
+def _act_form_route_context():
+    return {'route_names': [name for name, _code in route_definition()]}
 
 
 @login_required
@@ -362,7 +351,7 @@ def act_create(request):
             # the one rule, computed here — never restated in the browser.
             'today': timezone.localdate(),
             'planned_due_date': calculate_act_due_date(),
-            **_act_form_route_context(defect_formset),
+            **_act_form_route_context(),
         },
     )
 
@@ -435,7 +424,7 @@ def act_edit(request, pk):
             'workshop_profiles': workshop_client_config(),
             'act': act,
             'is_edit': True,
-            **_act_form_route_context(defect_formset),
+            **_act_form_route_context(),
         },
     )
 
@@ -661,8 +650,7 @@ def act_send_to_ko(request, pk):
     except ActWorkflowError as exc:
         messages.error(request, str(exc))
     else:
-        destination = 'ТО' if workshops.uses_combined_to(act) else 'КО'
-        messages.success(request, f'Акт передан в {destination}.')
+        messages.success(request, f'Акт передан на этап «{stages.DECISION}».')
     return _redirect_after_transition(act, request.user)
 
 
@@ -673,7 +661,7 @@ def act_ko_decision(request, pk):
         return _redirect_to_detail_tab(act, 'work')
 
     if not get_available_act_actions(act, request.user)['ko_decision']:
-        messages.error(request, 'Решение КО для этого акта недоступно.')
+        messages.error(request, 'Решение для этого акта недоступно.')
         return _redirect_to_detail_tab(act, 'work')
 
     defects = act.defects.select_related('defect_type')
@@ -718,13 +706,13 @@ def act_ko_decision(request, pk):
                 waiting = describe_pending_ko(act)
                 messages.success(
                     request,
-                    'Решения КО по вашим дефектам сохранены. '
-                    f'Акт перейдёт в ТО после решения: {waiting}.',
+                    'Решения по вашим дефектам сохранены. '
+                    f'Акт перейдёт на анализ, когда будут готовы остальные решения: {waiting}.',
                 )
                 if can_view_act(act, request.user):
                     return _redirect_to_detail_tab(act, 'work')
                 return redirect('acts:list')
-            messages.success(request, 'Решения КО сохранены. Акт передан в ТО.')
+            messages.success(request, 'Решения сохранены. Акт передан на анализ.')
             return _redirect_after_transition(act, request.user)
 
     context = _get_act_detail_context(
@@ -783,7 +771,7 @@ def act_to_analysis(request, pk):
     analysis_valid = form.is_valid()
     decisions_valid = decisions_formset.is_valid() if decisions_formset is not None else True
     if request.POST.get('action') != 'send_to_otk':
-        form.non_field_errors.append('Выберите действие для анализа ТО.')
+        form.non_field_errors.append('Выберите действие для анализа.')
     elif analysis_valid and decisions_valid:
         try:
             decisions = [
@@ -797,7 +785,7 @@ def act_to_analysis(request, pk):
         except ActWorkflowError as exc:
             form.non_field_errors.append(str(exc))
         else:
-            messages.success(request, 'Проработка ТО сохранена.' if combined else 'Анализ ТО сохранен.')
+            messages.success(request, 'Решения и анализ сохранены.' if combined else 'Анализ сохранён.')
             return _redirect_after_transition(act, request.user)
 
     context = _get_act_detail_context(
@@ -810,14 +798,14 @@ def act_to_analysis(request, pk):
 @login_required
 def act_return_to_ko(request, pk):
     return _handle_return_transition(
-        request, pk, return_to_ko, 'Акт возвращён в КО на доработку.'
+        request, pk, return_to_ko, 'Акт возвращён на решение.'
     )
 
 
 @login_required
 def act_return_to_to(request, pk):
     return _handle_return_transition(
-        request, pk, return_to_to, 'Акт возвращён в ТО на доработку.'
+        request, pk, return_to_to, 'Акт возвращён на доработку.'
     )
 
 
@@ -962,6 +950,7 @@ def _defect_decision_rows(defects, ko_forms=(), act=None):
     in_review = act is not None and (
         getattr(act.status, 'code', '') == ('TO_ANALYSIS' if combined else 'KO_REVIEW')
     )
+    by_workshop = bool(act and (workshops.is_rl_act(act) or routing.routing_for_act(act) is not None))
     rows = []
     for defect in defects:
         # While КО is deciding, a decision from an earlier round is not the
@@ -973,7 +962,7 @@ def _defect_decision_rows(defects, ko_forms=(), act=None):
             'facts': _defect_facts(defect, profile),
             'shows_description': profile is None or profile.applies('description'),
             'ko_form': forms_by_defect.get(defect.pk),
-            'ko_pending_label': ('ТО' if combined else ko_role_label_for_defect(defect)) if pending else '',
+            'ko_pending_label': decision_owner_label(defect, by_workshop=by_workshop) if pending else '',
             'impact': quality_impact.describe(quality_impact.values_of(defect)),
             'impact_applies': bool(defect.ko_decision)
             and not quality_impact.clears(defect.ko_decision),
@@ -987,15 +976,22 @@ def ko_role_label_for_defect(defect):
     return UserProfile.Role(role).label if role else 'КО'
 
 
+def decision_owner_label(defect, *, by_workshop):
+    if by_workshop:
+        return defect.get_workshop_display() if defect.workshop else 'ответственный'
+    return ko_role_label_for_defect(defect)
+
+
 def describe_pending_ko(act):
     """«КО ЦПиР» — whose decisions the act is still waiting for, in order."""
+    by_workshop = workshops.is_rl_act(act) or routing.routing_for_act(act) is not None
     labels = []
     for defect in act.defects.all():
         if not is_decided_this_round(defect, act):
-            label = ko_role_label_for_defect(defect)
+            label = decision_owner_label(defect, by_workshop=by_workshop)
             if label not in labels:
                 labels.append(label)
-    return ', '.join(labels) or 'КО'
+    return ', '.join(labels) or 'ответственные'
 
 
 def _get_act_detail_context(
@@ -1070,9 +1066,9 @@ def _get_act_detail_context(
         'act': act,
         'combined_to': combined,
         'act_post_field_limit': settings.DATA_UPLOAD_MAX_NUMBER_FIELDS,
-        'decision_label': 'Решение ТО' if combined else 'Решение КО',
-        'decision_comment_label': 'Комментарий ТО' if combined else 'Комментарий КО',
-        'analysis_label': 'Проработка ТО' if combined else 'Анализ ТО',
+        'decision_label': stages.DECISION,
+        'decision_comment_label': 'Комментарий к решению',
+        'analysis_label': stages.ANALYSIS,
         'today': timezone.localdate(),
         'detail_tab': _get_detail_tab(detail_tab),
         'available_actions': get_available_act_actions(act, user),

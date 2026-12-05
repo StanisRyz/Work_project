@@ -54,7 +54,7 @@ filters and search survive.
         <span>Статус</span>
         <select name="status">
             <option value="">Все</option>
-            {% for status in statuses %}
+            {% for status in status_options %}
                 <option value="{{ status.id }}"{% if selected.status == status.id|stringformat:'s' %} selected{% endif %}>{{ status.name }}</option>
             {% endfor %}
         </select>

@@ -15,14 +15,14 @@ list exactly as long as its number.
     <strong>{{ kpis.overdue }}</strong>
 </a>
 <a class="act-kpi-card{% if kpi_filters.created_otk and selected.status == kpi_filters.created_otk %} act-kpi-card--active{% endif %}" href="{% query_with status=kpi_filters.created_otk due=None scope=scope %}">
-    <span>На этапе ОТК</span>
+    <span>{{ stage_labels.CREATED_OTK }}</span>
     <strong>{{ kpis.created_otk }}</strong>
 </a>
 <a class="act-kpi-card{% if kpi_filters.ko_review and selected.status == kpi_filters.ko_review %} act-kpi-card--active{% endif %}" href="{% query_with status=kpi_filters.ko_review due=None scope=scope %}">
-    <span>На этапе КО</span>
+    <span>{{ stage_labels.KO_REVIEW }}</span>
     <strong>{{ kpis.ko_review }}</strong>
 </a>
 <a class="act-kpi-card{% if kpi_filters.to_analysis and selected.status == kpi_filters.to_analysis %} act-kpi-card--active{% endif %}" href="{% query_with status=kpi_filters.to_analysis due=None scope=scope %}">
-    <span>На этапе ТО</span>
+    <span>{{ stage_labels.TO_ANALYSIS }}</span>
     <strong>{{ kpis.to_analysis }}</strong>
 </a>

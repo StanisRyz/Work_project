@@ -66,7 +66,7 @@ class GuidePageTests(TestCase):
             self.assertContains(self.client.get(reverse('dashboard:home')), f'href="{index}"')
             response = self.client.get(index)
             self.assertContains(response, 'Пособие')
-            self.assertContains(response, 'Проработать акт РЛ напрямую через ТО')
+            self.assertContains(response, 'Проработать акт РЛ через Решение и Анализ')
             self.assertContains(self.client.get(scenario), 'Учебные снимки')
 
     def test_each_profile_role_can_read_the_same_guide(self):

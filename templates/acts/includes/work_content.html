@@ -13,7 +13,7 @@ here: they stand in the side panel (`live_summary.html`), on every tab.
 <section class="act-work-sequence" data-post-field-limit="{{ act_post_field_limit|default_if_none:'' }}">
 
     <article class="detail-section" data-act-decisions>
-        <h2>{% if combined_to %}Решение ТО{% else %}Дефекты и решение КО{% endif %}</h2>
+        <h2>{{ decision_label }}</h2>
         {% if ko_decision_formset.non_form_errors %}{{ ko_decision_formset.non_form_errors }}{% endif %}
         {% comment %}
         Одна карточка на дефект, не строка таблицы. Таблица из двенадцати
@@ -62,7 +62,7 @@ here: they stand in the side panel (`live_summary.html`), on every tab.
                     вносят, авторитет у `select` в теле карточки, и бейдж рядом
                     с ним показывал бы устаревшее значение.
                     {% endcomment %}
-                    {% if row.ko_form %}{% elif row.ko_pending_label %}<span class="act-defect-card__meta act-defect-card__verdict">Ожидает решения {{ row.ko_pending_label }}</span>{% elif row.defect.ko_decision %}<span class="act-badge act-badge--decision act-badge--decision-{{ row.defect.ko_decision|lower }} act-defect-card__verdict">{{ row.defect.get_ko_decision_display }}</span>{% endif %}
+                    {% if row.ko_form %}{% elif row.ko_pending_label %}<span class="act-defect-card__meta act-defect-card__verdict">Ожидает решения · {{ row.ko_pending_label }}</span>{% elif row.defect.ko_decision %}<span class="act-badge act-badge--decision act-badge--decision-{{ row.defect.ko_decision|lower }} act-defect-card__verdict">{{ row.defect.get_ko_decision_display }}</span>{% endif %}
                 </summary>
                 <div class="act-defect-card__body">
                     <div class="act-defect-card__facts">
@@ -117,7 +117,7 @@ here: they stand in the side panel (`live_summary.html`), on every tab.
                         {% endif %}
                     {% else %}
                         <div class="act-defect-card__decision act-defect-card__decision--readonly">
-                            <p class="act-defect-card__line"><span class="act-defect-card__fact-label">{{ decision_label }}</span> {% if row.ko_pending_label %}<span>Ожидает решения {{ row.ko_pending_label }}</span>{% elif row.defect.ko_decision %}<span class="act-badge act-badge--decision act-badge--decision-{{ row.defect.ko_decision|lower }}">{{ row.defect.get_ko_decision_display }}</span>{% else %}<span>—</span>{% endif %}</p>
+                            <p class="act-defect-card__line"><span class="act-defect-card__fact-label">{{ decision_label }}</span> {% if row.ko_pending_label %}<span>Ожидает решения · {{ row.ko_pending_label }}</span>{% elif row.defect.ko_decision %}<span class="act-badge act-badge--decision act-badge--decision-{{ row.defect.ko_decision|lower }}">{{ row.defect.get_ko_decision_display }}</span>{% else %}<span>—</span>{% endif %}</p>
                             {% if not row.ko_pending_label %}<p class="act-defect-card__line"><span class="act-defect-card__fact-label">{{ decision_comment_label }}</span> <span class="user-text">{{ row.defect.ko_comment|default:'—' }}</span></p>{% endif %}
                         </div>
                         {% comment %}
@@ -148,7 +148,7 @@ here: they stand in the side panel (`live_summary.html`), on every tab.
     </article>
 
     <article class="detail-section to-analysis-section">
-        <h2>{% if combined_to %}Причины и корректирующие мероприятия{% else %}Анализ ТО{% endif %}</h2>
+        <h2>{{ analysis_label }}</h2>
         {% if available_actions.to_analysis %}
             <form id="to-analysis-form" method="post" action="{% url 'acts:to_analysis' act.pk %}" class="to-analysis-form">
                 {% csrf_token %}
@@ -283,7 +283,7 @@ here: they stand in the side panel (`live_summary.html`), on every tab.
             <dl><dt>Автор</dt><dd>{{ act.to_analysis_by|default:'-' }}</dd><dt>Дата</dt><dd>{{ act.to_analysis_at|date:'d.m.Y H:i'|default:'-' }}</dd></dl>
             <h3>Корневая причина</h3><p class="user-text">{{ act.to_root_cause|default:'Не заполнено.' }}</p>
             <h3>Предлагаемые мероприятия</h3><p class="user-text">{{ act.to_action_summary|default:'Не заполнено.' }}</p>
-        {% else %}<p class="placeholder-text">{% if combined_to %}Проработка ТО ещё не внесена.{% else %}Анализ ТО ещё не внесён.{% endif %}</p>{% endif %}
+        {% else %}<p class="placeholder-text">Анализ ещё не внесён.</p>{% endif %}
         {% if available_actions.close_act %}<div class="act-inline-actions"><a class="link-button" href="{% url 'acts:close' act.pk %}">Закрыть акт</a></div>{% endif %}
     </article>
 
@@ -320,29 +320,29 @@ here: they stand in the side panel (`live_summary.html`), on every tab.
             {% if available_actions.return_to_ko %}<button class="link-button link-button--warning" type="button" data-workflow-submit
                 data-confirm
                 data-confirm-url="{% url 'acts:return_to_ko' act.pk %}"
-                data-confirm-title="Вернуть акт в КО на доработку"
-                data-confirm-text="Укажите, какое решение КО необходимо уточнить или исправить."
+                data-confirm-title="Вернуть акт на решение"
+                data-confirm-text="Укажите, какое решение необходимо уточнить или исправить."
                 data-confirm-label="Вернуть на доработку"
                 data-confirm-variant="warning"
                 data-confirm-comment="required"
                 data-confirm-comment-label="Комментарий к возврату"
-                data-confirm-comment-error="Укажите комментарий к возврату.">Вернуть КО</button>{% endif %}
+                data-confirm-comment-error="Укажите комментарий к возврату.">Вернуть на решение</button>{% endif %}
             {% if available_actions.to_analysis %}<button class="link-button" type="button" data-workflow-submit
                 data-confirm
                 data-confirm-form="to-analysis-form"
                 data-confirm-title="Передать {{ analysis_label|lower }} на проверку ОТК"
-                data-confirm-text="{% if combined_to %}Решения по всем дефектам и анализ будут сохранены и переданы на проверку ОТК.{% else %}Анализ ТО будет сохранён и станет доступен ОТК только для чтения.{% endif %}"
+                data-confirm-text="{% if combined_to %}Решения по всем дефектам и анализ будут сохранены и переданы на проверку ОТК.{% else %}Анализ будет сохранён и станет доступен ОТК только для чтения.{% endif %}"
                 data-confirm-label="Передать">На проверку ОТК</button>{% endif %}
             {% if available_actions.return_to_to %}<button class="link-button link-button--warning" type="button" data-workflow-submit
                 data-confirm
                 data-confirm-url="{% url 'acts:return_to_to' act.pk %}"
-                data-confirm-title="Вернуть акт в ТО на доработку"
-                data-confirm-text="{% if combined_to %}Укажите, что необходимо уточнить в проработке ТО.{% else %}Укажите, что необходимо уточнить в анализе ТО.{% endif %}"
+                data-confirm-title="Вернуть акт на анализ"
+                data-confirm-text="Укажите, что необходимо уточнить в анализе."
                 data-confirm-label="Вернуть на доработку"
                 data-confirm-variant="warning"
                 data-confirm-comment="required"
                 data-confirm-comment-label="Комментарий к возврату"
-                data-confirm-comment-error="Укажите комментарий к возврату.">Вернуть ТО</button>{% endif %}
+                data-confirm-comment-error="Укажите комментарий к возврату.">Вернуть на анализ</button>{% endif %}
             {% if available_actions.approve_act %}<button class="link-button" type="button" data-workflow-submit
                 data-confirm
                 data-confirm-url="{% url 'acts:approve' act.pk %}"
@@ -352,20 +352,20 @@ here: they stand in the side panel (`live_summary.html`), on every tab.
             {% if available_actions.ko_decision %}{% if ko_waiting_for_others %}<button class="link-button" type="button" data-workflow-submit
                 data-confirm
                 data-confirm-form="ko-decision-form"
-                data-confirm-title="Сохранить решения КО"
-                data-confirm-text="Решения по вашим дефектам будут сохранены. Акт перейдёт на анализ ТО, когда решения внесут: {{ ko_waiting_for_others }}."
-                data-confirm-label="Сохранить решения">Сохранить решения КО</button>{% else %}<button class="link-button" type="button" data-workflow-submit
+                data-confirm-title="Сохранить решения"
+                data-confirm-text="Решения по вашим дефектам будут сохранены. Акт перейдёт на анализ, когда решения внесут: {{ ko_waiting_for_others }}."
+                data-confirm-label="Сохранить решения">Сохранить решения</button>{% else %}<button class="link-button" type="button" data-workflow-submit
                 data-confirm
                 data-confirm-form="ko-decision-form"
-                data-confirm-title="Передать акт в ТО"
-                data-confirm-text="Решения КО по всем дефектам будут сохранены, акт перейдёт на анализ ТО."
-                data-confirm-label="Передать в ТО">Передать в ТО</button>{% endif %}{% endif %}
+                data-confirm-title="Передать акт на анализ"
+                data-confirm-text="Решения по всем дефектам будут сохранены, акт перейдёт на анализ."
+                data-confirm-label="Передать на анализ">Передать на анализ</button>{% endif %}{% endif %}
             {% if available_actions.send_to_ko %}<button class="link-button" type="button" data-workflow-submit
                 data-confirm
                 data-confirm-url="{% url 'acts:send_to_ko' act.pk %}"
-                data-confirm-title="{% if combined_to %}Передать акт на проработку ТО{% else %}Передать акт в КО{% endif %}"
+                data-confirm-title="Передать акт на решение"
                 data-confirm-text="После подтверждения акт исчезнет из вашей очереди ОТК и станет доступен только для чтения."
-                data-confirm-label="{% if combined_to %}Передать в ТО{% else %}Передать в КО{% endif %}">{% if combined_to %}Передать в ТО{% else %}Передать в КО{% endif %}</button>{% endif %}
+                data-confirm-label="Передать на решение">Передать на решение</button>{% endif %}
         </div>
     </div>
 </section>
