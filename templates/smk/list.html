@@ -5,6 +5,7 @@
 
 {% block extra_head %}
 <link rel="stylesheet" href="{% static 'css/smk.css' %}?v=20261021-126">
+<link rel="stylesheet" href="{% static 'css/audit_workspaces.css' %}?v=1">
 {% endblock %}
 
 {% block content_class %}page-container--fill{% endblock %}
@@ -23,6 +24,7 @@ employee sees what is ready to archive without opening each record.
 «Создать» is rendered only for the roles that may create, and the form re-checks
 that right anyway; the tabs and the table are open to every reader.
 {% endcomment %}
+<div class="audit-workspace">
 <div class="act-registry-toolbar" data-registry-memory="smk:{{ request.user.pk }}">
     <nav class="act-registry-tabs" aria-label="Область списка СМК">
         <a class="act-registry-tabs__link{% if tab == 'work' %} act-registry-tabs__link--active{% endif %}" href="{% query_with tab='work' %}">Работа <span class="tab-count">{{ tab_counts.work }}</span></a>
@@ -39,7 +41,7 @@ that right anyway; the tabs and the table are open to every reader.
 offered. The tabs keep the filters and the counts beside them are counted
 under them, so a tab never promises rows the filter then hides.
 {% endcomment %}
-{# The filters and the list are one panel, as in every registry: one `.fill-region` holds both. #}
+
 <div class="fill-region">
 <form class="filter-form act-filter-panel smk-filter-panel" method="get" data-registry-filter>
     <input type="hidden" name="tab" value="{{ tab }}">
@@ -54,6 +56,7 @@ under them, so a tab never promises rows the filter then hides.
 
 <div class="fill-region">
     {% include 'smk/includes/registry_results.html' %}
+</div>
 </div>
 </div>
 {% endblock %}

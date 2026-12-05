@@ -68,7 +68,7 @@ renders exactly what a reload would, including the disappearance of «Удали
     {% endcomment %}
     <ol class="act-route act-route--flow protocol-route" aria-label="Этап протокола">
         {% for step in workflow_steps %}
-            <li class="act-route__step act-route__step--{% if step.state == 'done' %}completed{% elif step.state == 'current' %}current{% else %}future{% endif %}"{% if step.state == 'current' %} aria-current="step"{% endif %}><span class="act-route__marker">{% if step.state == 'done' %}✓{% else %}{{ step.number }}{% endif %}</span><span class="act-route__copy"><strong>{{ step.label }}</strong><small>{% if step.state == 'done' %}Пройден{% elif step.state == 'current' %}Текущий этап{% else %}Ожидает{% endif %}</small></span></li>
+            <li class="act-route__step act-route__step--{% if step.state == 'done' %}completed{% elif step.state == 'current' %}current{% else %}future{% endif %}"{% if step.state == 'current' %} aria-current="step"{% endif %}><span class="act-route__marker">{% if step.state == 'done' %}✓{% else %}{{ step.number }}{% endif %}</span><span class="act-route__copy"><strong>{{ step.label }}</strong></span></li>
         {% endfor %}
     </ol>
 </section>

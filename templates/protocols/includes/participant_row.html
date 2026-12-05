@@ -7,7 +7,7 @@ in the editor.
 {% endcomment %}
 <div class="protocol-line protocol-participant-row" data-row data-employee-pair>
     <label>
-        <span class="visually-hidden-label">Подразделение</span>
+        <span>Подразделение</span>
         <select name="participants-{{ row.index }}-department" data-department-select required>
             <option value="">Выберите подразделение</option>
             {% include 'includes/department_options.html' with selected=row.department %}
@@ -15,7 +15,7 @@ in the editor.
         {% if row.errors.department %}<span class="field-error">{{ row.errors.department }}</span>{% endif %}
     </label>
     <label>
-        <span class="visually-hidden-label">Сотрудник</span>
+        <span>Сотрудник</span>
         <select name="participants-{{ row.index }}-user" data-employee-select data-participant-user required>
             <option value="">Выберите сотрудника</option>
             {% include 'includes/employee_options.html' with selected=row.user %}

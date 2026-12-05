@@ -5,9 +5,12 @@
 
 {% block extra_head %}
 <link rel="stylesheet" href="{% static 'css/boards.css' %}?v=20261021-125">
+<link rel="stylesheet" href="{% static 'css/audit_workspaces.css' %}?v=1">
+<link rel="stylesheet" href="{% static 'css/team_workspaces.css' %}?v=1">
 {% endblock %}
 
 {% block content %}
+<div class="audit-workspace team-requests team-requests--home">
 {% comment %}
 «Заявки» — for every active employee, a member of a board or not.
 «Подать заявку»: the live boards that take requests (`selectors.intake_boards()`),
@@ -74,4 +77,5 @@ duplicate the card it repeats. A row opens the request's page.
         <p class="board-request__muted board-requests__empty">Вы ещё не подавали заявок.</p>
     {% endif %}
 </section>
+</div>
 {% endblock %}

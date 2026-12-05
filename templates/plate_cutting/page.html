@@ -17,58 +17,49 @@ Every class is namespaced under `.plate-cutting-module`.
 
 {% block content %}
 {% localize off %}
-<div class="plate-cutting-module" data-plate-cutting data-hole-seconds="{{ hole_seconds }}"
+<div class="plate-cutting-module audit-workspace service-workspace" data-plate-cutting data-hole-seconds="{{ hole_seconds }}"
      data-presets-url="{% url 'plate_cutting:preset_list' %}"
      data-preset-create-url="{% url 'plate_cutting:preset_create' %}"
      data-preset-delete-url-template="{% url 'plate_cutting:preset_delete' 0 %}"
      data-can-manage-presets="{{ can_manage_presets|yesno:'true,false' }}">
 
-    <section class="pcut-card">
-        <div class="pcut-card__heading">
-            <div>
-                <h2>Пакеты</h2>
-                <p class="pcut-hint">Время рубки одного пакета: коэффициент диапазона × количество пластин + {% localize on %}{{ hole_seconds }}{% endlocalize %} с × количество отверстий.</p>
-            </div>
-            {% comment %}
-            Three outlined buttons: an addition, a save and a load mean nothing
-            alarming, so none of them is coloured (`docs/ui.md`, «Палитра»).
-            Colour stays where it says something — «Удалить» is `--danger`, the
-            package's ✓ is `--success` while it still asks to be confirmed.
-            {% endcomment %}
-            <div class="pcut-actions">
-                <button class="link-button link-button--secondary link-button--compact" type="button" data-add-package>+ Дополнительный пакет</button>
-                {% if can_manage_presets %}
-                <button class="link-button link-button--secondary link-button--compact" type="button" data-open-save>Сохранить</button>
-                {% endif %}
-                <button class="link-button link-button--secondary link-button--compact" type="button" data-open-load>Загрузить</button>
-            </div>
+    <h1 class="service-workspace__title">Калькулятор рубки пластин</h1>
+    <header class="pcut-card__heading">
+        <h2 id="pcut-packages-title">Пакеты</h2>
+        <div class="pcut-actions">
+            <button class="link-button link-button--secondary link-button--compact" type="button" data-add-package>+ Дополнительный пакет</button>
+            <button class="link-button link-button--secondary link-button--compact" type="button" data-open-load>Загрузить набор</button>
+            {% if can_manage_presets %}
+                <button class="link-button link-button--compact" type="button" data-open-save>Сохранить набор</button>
+            {% endif %}
         </div>
+    </header>
 
-        {# Controlled feedback for a save or a load: never an alert(). #}
-        <p class="pcut-feedback" data-feedback role="status" aria-live="polite" hidden></p>
+    <p class="pcut-feedback" data-feedback role="status" aria-live="polite" hidden></p>
 
-        <div class="pcut-packages" data-packages></div>
-    </section>
+    <div class="pcut-layout">
+        <section class="pcut-packages" data-packages aria-labelledby="pcut-packages-title"></section>
 
-    <section class="pcut-card pcut-total" aria-live="polite">
-        <h2>Итого</h2>
-        <div class="pcut-total__grid">
-            <div>
-                <span class="pcut-total__label">Один набор</span>
-                <p class="pcut-total__single"><output data-single-set-hours>0,00</output> ч</p>
+        <section class="pcut-card pcut-total" aria-labelledby="pcut-total-title" aria-live="polite">
+            <h2 id="pcut-total-title">Итого</h2>
+            <div class="pcut-total__grid">
+                <div class="pcut-total__metric">
+                    <span class="pcut-total__label">Один набор</span>
+                    <p class="pcut-total__single"><output data-single-set-hours>0,00</output> ч</p>
+                </div>
+                <label class="pcut-set-quantity">
+                    <span>Количество наборов</span>
+                    <input type="number" min="1" max="{{ max_set_quantity }}" step="1" inputmode="numeric" value="1" data-set-quantity disabled>
+                </label>
+                <div class="pcut-total__metric pcut-total__metric--primary">
+                    <span class="pcut-total__label">Общее время</span>
+                    <p class="pcut-total__value"><output data-total-hours>0,00</output> <small>ч</small></p>
+                    <p class="pcut-total__seconds" data-total-seconds></p>
+                </div>
             </div>
-            <label class="pcut-set-quantity">
-                <span>Количество наборов</span>
-                <input type="number" min="1" max="{{ max_set_quantity }}" step="1" inputmode="numeric" value="1" data-set-quantity disabled>
-            </label>
-            <div>
-                <span class="pcut-total__label">Общее время</span>
-                <p class="pcut-total__value"><output data-total-hours>0,00</output> <small>ч</small></p>
-            </div>
-        </div>
-        <p class="pcut-total__seconds" data-total-seconds></p>
-        <p class="pcut-total__skipped" data-total-skipped hidden></p>
-    </section>
+            <p class="pcut-total__skipped" data-total-skipped hidden></p>
+        </section>
+    </div>
 
     {% comment %}
     One package, cloned for the first one and for every «+ Дополнительный
@@ -78,6 +69,7 @@ Every class is namespaced under `.plate-cutting-module`.
         <article class="pcut-package" data-package>
             <div class="pcut-package__head">
                 <h3 data-package-title>Пакет</h3>
+                <span class="pcut-package__status" data-package-status hidden>Подтверждён</span>
                 {% comment %}
                 «Копировать»: a new, still editable package right below this one
                 with the same three inputs — for a set of nearly equal packages.
@@ -85,9 +77,11 @@ Every class is namespaced under `.plate-cutting-module`.
                 {% endcomment %}
                 <button class="link-button link-button--compact link-button--secondary pcut-package__copy" type="button" data-copy-package title="Копировать пакет" aria-label="Копировать пакет">
                     <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+                    Копировать
                 </button>
                 <button class="link-button link-button--compact link-button--danger pcut-package__remove" type="button" data-remove-package title="Удалить пакет" aria-label="Удалить пакет">
                     <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+                    Удалить
                 </button>
             </div>
             <div class="pcut-fields">
@@ -125,10 +119,12 @@ Every class is namespaced under `.plate-cutting-module`.
                             {# Same stroked chevron and rotation as the profile menu; click only. #}
                             <button class="pcut-details-toggle" type="button" data-details-toggle aria-expanded="false" aria-label="Показать расчёт пакета" title="Расчёт пакета">
                                 <svg class="ui-icon pcut-details-toggle__chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/></svg>
+                                <span>Расчёт пакета</span>
                             </button>
                         </div>
                         <button class="link-button link-button--compact link-button--success pcut-package__confirm" type="button" data-confirm-package aria-label="Подтвердить пакет" title="Подтвердить пакет">
                             <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg>
+                            <span>Подтвердить пакет</span>
                         </button>
                         <div class="pcut-details-popup" data-details-popup hidden></div>
                     </div>
@@ -220,9 +216,10 @@ Every class is namespaced under `.plate-cutting-module`.
 {% endblock %}
 
 {% block extra_head %}
-<link rel="stylesheet" href="{% static 'css/plate_cutting.css' %}?v=20261021-125">
+{% include 'includes/service_workspace_styles.html' %}
+<link rel="stylesheet" href="{% static 'css/plate_cutting.css' %}?v=20261205-1">
 {% endblock %}
 
 {% block scripts %}
-<script src="{% static 'js/plate_cutting.js' %}?v=20260925-1"></script>
+<script src="{% static 'js/plate_cutting.js' %}?v=20261205-1"></script>
 {% endblock %}

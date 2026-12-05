@@ -5,9 +5,12 @@
 
 {% block extra_head %}
 <link rel="stylesheet" href="{% static 'css/boards.css' %}?v=20261021-125">
+<link rel="stylesheet" href="{% static 'css/audit_workspaces.css' %}?v=1">
+<link rel="stylesheet" href="{% static 'css/team_workspaces.css' %}?v=1">
 {% endblock %}
 
 {% block content %}
+<div class="audit-workspace team-requests team-requests--new">
 {% comment %}
 The request form of one board, for anybody: the board's name and hint, the
 title, the details, the desired date and the board's fields of its form
@@ -52,4 +55,5 @@ is and names it in a refusal, which comes back beside it with what was typed.
         </div>
     </form>
 </section>
+</div>
 {% endblock %}

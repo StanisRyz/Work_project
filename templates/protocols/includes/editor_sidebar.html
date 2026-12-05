@@ -1,0 +1,25 @@
+<section class="act-side__card protocol-draft-card" aria-labelledby="protocol-draft-title">
+    <h2 class="act-side__title" id="protocol-draft-title">{% if protocol.status == 'REVISION' %}Доработка{% else %}Черновик{% endif %}</h2>
+    {% for row in current_approvals %}
+        {% if row.approval.return_comment %}
+            <div class="protocol-workspace__notice">
+                <strong>Причина возврата</strong>
+                <p class="user-text">{{ row.approval.return_comment|linebreaksbr }}</p>
+            </div>
+        {% endif %}
+    {% endfor %}
+    {% if can_send_for_approval %}<p>Отправка сохранит текущий текст и откроет согласование.</p>{% endif %}
+    <div class="protocol-editor__actions">
+        <button class="link-button link-button--secondary" type="submit" form="protocol-editor-form" data-protocol-workflow-submit>Сохранить черновик</button>
+        {% if can_send_for_approval %}
+            <button class="link-button" type="button"
+                    data-protocol-workflow-submit
+                    data-confirm
+                    data-confirm-form="protocol-editor-form"
+                    data-confirm-form-action="{% url 'protocols:send_for_approval' protocol.pk %}"
+                    data-confirm-title="Отправить протокол на согласование?"
+                    data-confirm-text="Текущее содержимое протокола будет сохранено и отправлено согласующим. Пока согласование активно, документ доступен только для чтения — изменить его можно будет лишь после возврата на доработку."
+                    data-confirm-label="Отправить">Отправить на согласование</button>
+        {% endif %}
+    </div>
+</section>

@@ -2,15 +2,20 @@
 
 {% block title %}Вход · Экосистема качества{% endblock %}
 
+{% block extra_head %}
+{% include 'includes/service_workspace_styles.html' %}
+{% endblock %}
+
+{% block navigation %}{% if user.is_authenticated %}{{ block.super }}{% endif %}{% endblock %}
+
 {% block content %}
-<div class="auth-layout">
+<div class="auth-layout audit-workspace service-workspace service-auth{% if not user.is_authenticated %} service-auth--login{% endif %}">
     <section class="auth-panel" aria-labelledby="login-title">
-        <span class="badge">Авторизация</span>
         <h1 id="login-title">Вход в систему</h1>
-        <p>Используйте учетную запись Django для доступа к внутренним разделам.</p>
 
         <form class="auth-form" method="post" data-login-form>
             {% csrf_token %}
+            <input type="hidden" name="next" value="{{ next }}">
             {% if form.non_field_errors %}
                 <div class="form-error">{{ form.non_field_errors }}</div>
             {% endif %}

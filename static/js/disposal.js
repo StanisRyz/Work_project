@@ -13,11 +13,16 @@
         const button = document.querySelector('[data-disposal-submit]');
         const count = document.querySelector('[data-disposal-count]');
         const all = document.querySelector('[data-disposal-all]');
+        const selection = document.querySelector('[data-disposal-selection]');
         if (button) {
             button.disabled = checked === 0;
         }
         if (count) {
             count.textContent = checked ? ` (${checked})` : '';
+        }
+        if (selection) {
+            selection.hidden = false;
+            selection.textContent = `Выбрано ${checked} из ${items().length}`;
         }
         if (all) {
             all.checked = checked > 0 && checked === items().length;

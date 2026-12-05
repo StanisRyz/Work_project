@@ -50,10 +50,9 @@ JavaScript, and a refusal comes back with what was typed.
     {% endif %}
     {% comment %}
     «Описание» is one scrolling pane (`.board-drawer__pane`, nothing of its own
-    while another tab is shown), in the order of the screen: the description
-    (or the form), the card's «Чек-лист» and the field that adds an item (in
-    no live block at all, like the chat's form), the facts and the tools, and
-    «Подписчики».
+    while another tab is shown). The description or edit form comes first,
+    followed by the checklist, related sections, facts and tools, and
+    «Подписчики». The header shortcut jumps to the tools for a long card.
     {% endcomment %}
     <div class="board-drawer__pane">
         <div class="board-drawer__card" data-live-board-card>{{ card_html }}</div>

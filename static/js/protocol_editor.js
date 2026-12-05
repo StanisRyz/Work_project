@@ -185,6 +185,7 @@
             list.append(template.content.cloneNode(true));
             renumber(block);
             syncAllPairs();
+            list.lastElementChild.querySelector('textarea, select')?.focus();
         };
 
         form.addEventListener('click', (event) => {
@@ -204,14 +205,17 @@
                 target.closest('[data-row]').remove();
                 renumber(block);
                 syncAllPairs();
+                block.querySelector('[data-add-row]').focus();
                 return;
             }
             if (target.matches('[data-add-assignee]')) {
                 const action = target.closest('[data-row]');
                 const template = form.querySelector('[data-assignee-template]');
-                action.querySelector('[data-assignee-list]').append(template.content.cloneNode(true));
+                const list = action.querySelector('[data-assignee-list]');
+                list.append(template.content.cloneNode(true));
                 renumber(target.closest('[data-block]'));
                 syncAllPairs();
+                list.lastElementChild.querySelector('[data-department-select]').focus();
                 return;
             }
             if (target.matches('[data-remove-assignee]')) {

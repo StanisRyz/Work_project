@@ -1,5 +1,5 @@
 {% comment %}One folder of the tree, and — recursively — the folders inside it.{% endcomment %}
-<div class="doc-tree__node" role="treeitem"{% if node.children %} aria-expanded="{% if node.is_open %}true{% else %}false{% endif %}"{% endif %}>
+<div class="doc-tree__node">
     {% if node.children %}
     <details class="doc-tree__branch"{% if node.is_open %} open{% endif %}>
         <summary class="doc-tree__row{% if node.is_current %} is-current{% endif %}" data-drop-folder="{{ node.pk }}">
@@ -7,7 +7,7 @@
             <a class="doc-tree__link user-text" href="{{ node.url }}"{% if node.is_current %} aria-current="page"{% endif %}>{% if node.is_restricted %}<span class="doc-tree__lock" title="Доступ ограничен">{% include 'documents/includes/lock_icon.html' %}</span>{% endif %}{{ node.name }}</a>
             {% if node.count %}<span class="doc-tree__count">{{ node.count }}</span>{% endif %}
         </summary>
-        <div class="doc-tree__children" role="group">
+        <div class="doc-tree__children">
             {% for child in node.children %}{% include 'documents/includes/tree_node.html' with node=child %}{% endfor %}
         </div>
     </details>

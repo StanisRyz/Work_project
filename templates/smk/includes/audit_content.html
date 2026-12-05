@@ -10,7 +10,7 @@ on this tab the text *is* the content, and a two-line limit with the rest only
 on a `title` hides it from touch. `.user-text` keeps the wrapping guarantees of
 `text.css` without cutting anything off.
 {% endcomment %}
-<section class="detail-section smk-block">
+<section class="detail-section smk-block" id="audit-findings" tabindex="-1">
     <header class="smk-block__header">
         <h2>Выявленные несоответствия</h2>
         <span class="smk-block__count">{{ non_conformities|length }}</span>
@@ -33,7 +33,7 @@ on a `title` hides it from touch. `.user-text` keeps the wrapping guarantees of
     {% endif %}
 </section>
 
-<section class="detail-section smk-block">
+<section class="detail-section smk-block" id="audit-actions" tabindex="-1">
     <header class="smk-block__header">
         <h2>Корректирующие мероприятия</h2>
         <span class="smk-block__count">{{ actions|length }}</span>

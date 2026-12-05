@@ -70,8 +70,10 @@ def disposal_confirm(request):
     members = clean_member_ids(posted_members)
     if 'member' not in request.POST:
         members = [request.user.pk]
-    return render(request, 'disposal/print.html', {
-        'preview': True,
+    return render(request, 'disposal/review.html', {
+        'active_page': 'disposal',
+        'header_title': 'Утилизация МП',
+        'back_url': _list_url('pending'),
         'form_code': FORM_CODE,
         'rows': [_defect_row(defect) for defect in defects],
         'defect_ids': [defect.pk for defect in defects],
@@ -135,6 +137,7 @@ def _with_note(row):
 def _defect_row(defect):
     act = defect.act
     return _with_note({
+        'act_id': act.pk,
         'act_number': act.number, 'act_date': timezone.localtime(act.created_at).date(),
         'nomenclature': act.nomenclature,
         'order_number': act.order_number, 'znp_number': defect.znp_number,

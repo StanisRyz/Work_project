@@ -8,26 +8,26 @@ while the protocol is in one.
 {% if rows %}
 <section class="table-card act-table-card">
     <table class="data-table protocol-table">
-        <thead><tr><th>№</th><th>Тип протокола</th><th>Тема</th><th>Автор</th><th>Дата создания</th><th>Статус</th><th>Согласование</th></tr></thead>
+        <thead><tr><th scope="col">№</th><th scope="col">Тип протокола</th><th scope="col">Тема</th><th scope="col">Автор</th><th scope="col">Дата создания</th><th scope="col">Статус</th><th scope="col">Согласование</th></tr></thead>
         <tbody>
         {% for row in rows %}
             {% with protocol=row.protocol %}
-            {% comment %}
-            One click anywhere on the row opens the protocol; the number stays
-            a real link, so keyboard and «open in new tab» keep working.
-            Behaviour: `static/js/clickable_rows.js`.
-            {% endcomment %}
-            <tr data-row-url="{% url 'protocols:detail' protocol.pk %}">
-                <td><a class="table-link" href="{% url 'protocols:detail' protocol.pk %}">№{{ protocol.number }}</a></td>
-                <td class="user-text">{{ protocol.protocol_type.name }}</td>
-                <td class="protocol-table__subject">{% if row.subject %}<span class="user-text text-clamp-2" title="{{ row.subject }}">{{ row.subject }}</span>{% else %}—{% endif %}</td>
-                <td class="user-text">{{ protocol.author.get_full_name|default:protocol.author.username }}</td>
-                <td>{{ protocol.created_at|date:'d.m.Y' }}</td>
-                <td><span class="act-badge act-badge--status protocol-status--{{ protocol.status|lower }}">{{ protocol.get_status_display }}</span></td>
+            <tr data-protocol-row="{{ protocol.pk }}" data-row-url="{% url 'protocols:detail' protocol.pk %}">
+                <td><a class="table-link" data-protocol-number href="{% url 'protocols:detail' protocol.pk %}">№{{ protocol.number }}</a></td>
+                <td data-protocol-type class="user-text">{{ protocol.protocol_type.name }}</td>
+                <td class="protocol-table__subject">
+                    <span data-protocol-subject class="user-text text-clamp-2"{% if row.subject %} title="{{ row.subject }}"{% endif %}>{{ row.subject|default:'—' }}</span>
+                    <button class="protocol-preview-trigger" type="button" data-protocol-preview hidden
+                            aria-controls="protocol-preview" aria-expanded="false"
+                            aria-label="Быстрый просмотр {{ protocol.protocol_type.name }} №{{ protocol.number }}">Быстрый просмотр</button>
+                </td>
+                <td data-protocol-author class="user-text">{{ protocol.author.get_full_name|default:protocol.author.username }}</td>
+                <td data-protocol-date>{{ protocol.created_at|date:'d.m.Y' }}</td>
+                <td><span data-protocol-status class="act-badge act-badge--status protocol-status--{{ protocol.status|lower }}">{{ protocol.get_status_display }}</span></td>
                 <td>
                     {% if row.approval %}
-                        <span class="protocol-table__progress">{{ row.approval.approved }} из {{ row.approval.total }}</span>
-                        {% if row.approval.pending_names %}<span class="protocol-table__pending text-clamp-2" title="Ждём: {{ row.approval.pending_names|join:', ' }}">ждём: {{ row.approval.pending_names|join:', ' }}</span>{% endif %}
+                        <span data-protocol-progress class="protocol-table__progress">{{ row.approval.approved }} из {{ row.approval.total }}</span>
+                        {% if row.approval.pending_names %}<template data-protocol-pending><ul>{% for name in row.approval.pending_names %}<li class="user-text">{{ name }}</li>{% endfor %}</ul></template><span class="protocol-table__pending text-clamp-2" title="Ждём: {{ row.approval.pending_names|join:', ' }}">ждём: {{ row.approval.pending_names|join:', ' }}</span>{% endif %}
                     {% else %}—{% endif %}
                 </td>
             </tr>

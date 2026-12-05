@@ -17,28 +17,26 @@ Every class is namespaced under `.calculator-module` so nothing here can reach
 exist, never whether the server accepts a request. Every mutation endpoint
 re-checks `calculator.permissions.can_manage_workup()` on its own.
 {% endcomment %}
-<div class="calculator-module" data-calculator
+<div class="calculator-module audit-workspace service-workspace" data-calculator
      data-entries-url="{% url 'calculator:entry_list' %}"
      data-export-url="{% url 'calculator:export' %}"
      data-can-manage-workup="{{ can_manage_workup|yesno:'1,0' }}">
 
-    {% comment %}
-    No outer heading: the module opens on its own tabs, like Акты and Задачи.
-    {% endcomment %}
-    <nav class="calc-tabs" aria-label="Разделы калькулятора">
-        <button class="calc-tab calc-tab--active" type="button" data-tab="calculator" aria-selected="true">Калькулятор</button>
-        <button class="calc-tab" type="button" data-tab="journal" aria-selected="false">Проработка</button>
+    <h1 class="service-workspace__title">Калькулятор времени навивки</h1>
+    <nav class="calc-tabs" aria-label="Разделы калькулятора" role="tablist">
+        <button class="calc-tab calc-tab--active" type="button" id="calc-calculator-tab" role="tab" aria-controls="calc-tab-calculator" data-tab="calculator" aria-selected="true">Калькулятор</button>
+        <button class="calc-tab" type="button" id="calc-journal-tab" role="tab" aria-controls="calc-tab-journal" data-tab="journal" aria-selected="false" tabindex="-1">Проработка</button>
     </nav>
 
-    <section id="calc-tab-calculator" class="calc-panel">
+    <section id="calc-tab-calculator" class="calc-panel" role="tabpanel" aria-labelledby="calc-calculator-tab">
         <div class="calc-layout">
             <section class="calc-card">
                 <h2>Параметры изделия</h2>
                 <form id="calc-form" novalidate data-field-memory="winding:{{ request.user.pk }}">
                     <div class="calc-fields">
-                        <label><span>d, мм</span><input name="d" type="number" min="0" step="0.01" value="100" required></label>
-                        <label><span>D, мм</span><input name="D" type="number" min="0" step="0.01" value="130" required></label>
-                        <label><span>b, мм</span><input name="b" type="number" min="0" step="0.01" value="40" required></label>
+                        <label><span>Внутренний диаметр d, мм</span><input name="d" type="number" min="0" step="0.01" value="100" required></label>
+                        <label><span>Внешний диаметр D, мм</span><input name="D" type="number" min="0" step="0.01" value="130" required></label>
+                        <label><span>Ширина b, мм</span><input name="b" type="number" min="0" step="0.01" value="40" required></label>
                         <div class="calc-readonly-field">
                             <span>Высота навивки, мм</span>
                             <output id="calc-height-display">15,00 мм</output>
@@ -59,16 +57,13 @@ re-checks `calculator.permissions.can_manage_workup()` on its own.
         </div>
     </section>
 
-    <section id="calc-tab-journal" class="calc-panel" hidden>
+    <section id="calc-tab-journal" class="calc-panel" role="tabpanel" aria-labelledby="calc-journal-tab" hidden>
         <section class="calc-card">
             <div class="calc-journal-heading">
-                <div>
-                    <h2>Проработка</h2>
-                    <p class="calc-placeholder">Общий журнал рассчитанных магнитопроводов и фактического времени производства.</p>
-                </div>
+                <h2>Журнал проработки</h2>
                 <div class="calc-journal-actions">
                     <button id="calc-reload" class="link-button link-button--secondary link-button--compact" type="button">Обновить журнал</button>
-                    <button id="calc-export" class="link-button link-button--secondary link-button--compact" type="button">Выгрузить в Excel</button>
+                    <button id="calc-export" class="link-button link-button--compact" type="button">Выгрузить в Excel</button>
                 </div>
             </div>
 
@@ -81,22 +76,25 @@ re-checks `calculator.permissions.can_manage_workup()` on its own.
             to ПДО; everyone else keeps the search below it.
             {% endcomment %}
             {% if can_manage_workup %}
-            <form id="calc-manual-form" class="calc-manual-row" novalidate aria-label="Добавить строку вручную">
-                <label><span>d, мм</span><input name="d" type="number" min="0" step="any" inputmode="decimal"></label>
-                <label><span>D, мм</span><input name="D" type="number" min="0" step="any" inputmode="decimal"></label>
-                <label><span>b, мм</span><input name="b" type="number" min="0" step="any" inputmode="decimal"></label>
-                <label><span>δ, мм</span><input name="tapeThicknessMm" type="number" min="0" step="any" inputmode="decimal"></label>
-                <label><span>Калибровка, мм</span><input name="calibrationDiameterMm" type="number" min="0" step="any" inputmode="decimal" placeholder="0 — нет"></label>
-                <button id="calc-manual-add" class="link-button link-button--secondary link-button--compact" type="submit" title="Добавить строку" aria-label="Добавить строку в проработку">+</button>
-            </form>
-            <p id="calc-manual-errors" class="calc-errors" aria-live="polite"></p>
+            <section class="calc-manual-entry" aria-labelledby="calc-manual-title">
+                <h3 id="calc-manual-title">Добавить вручную</h3>
+                <form id="calc-manual-form" class="calc-manual-row" novalidate aria-label="Добавить строку вручную">
+                    <label><span>d, мм</span><input name="d" type="number" min="0" step="any" inputmode="decimal"></label>
+                    <label><span>D, мм</span><input name="D" type="number" min="0" step="any" inputmode="decimal"></label>
+                    <label><span>b, мм</span><input name="b" type="number" min="0" step="any" inputmode="decimal"></label>
+                    <label><span>δ, мм</span><input name="tapeThicknessMm" type="number" min="0" step="any" inputmode="decimal"></label>
+                    <label><span>Калибровка, мм</span><input name="calibrationDiameterMm" type="number" min="0" step="any" inputmode="decimal" placeholder="0 — нет"></label>
+                    <button id="calc-manual-add" class="link-button link-button--compact" type="submit" aria-label="Добавить строку в проработку">Добавить строку</button>
+                </form>
+                <p id="calc-manual-errors" class="calc-errors" aria-live="polite"></p>
+            </section>
             {% endif %}
 
             <div class="calc-journal-filters" aria-label="Поиск по журналу">
                 <label><span>Имя d/D-b</span><input id="calc-name-filter" type="search" placeholder="Например, 100/130-40"></label>
             </div>
 
-            <div class="calc-table-wrap">
+            <div class="calc-table-wrap" tabindex="0" role="region" aria-label="Таблица журнала проработки">
                 <table class="data-table calc-table">
                     <thead>
                         <tr>
@@ -144,7 +142,8 @@ re-checks `calculator.permissions.can_manage_workup()` on its own.
 {% endblock %}
 
 {% block extra_head %}
-<link rel="stylesheet" href="{% static 'css/calculator.css' %}?v=20261021-125">
+{% include 'includes/service_workspace_styles.html' %}
+<link rel="stylesheet" href="{% static 'css/calculator.css' %}?v=20261205-1">
 {% endblock %}
 
 {% block scripts %}
@@ -159,7 +158,7 @@ persistence layer, and the controller last.
 <script src="{% static 'js/calculator/oneC.js' %}?v=20260817-1"></script>
 <script src="{% static 'js/calculator/journal.js' %}?v=20260817-1"></script>
 <script src="{% static 'js/calculator/api.js' %}?v=20260817-2"></script>
-<script src="{% static 'js/calculator/app.js' %}?v=20261020-1"></script>
+<script src="{% static 'js/calculator/app.js' %}?v=20261205-1"></script>
 {# The calculation inputs come back as they were left: per user, in this browser only. #}
 <script src="{% static 'js/field_memory.js' %}?v=20260925-1"></script>
 {% endblock %}

@@ -16,15 +16,14 @@ editor settled it.
     new measure, and only honoured when the record really holds that row.
     {% endcomment %}
     <input type="hidden" name="actions-{{ row.index }}-id" value="{{ row.id }}">
-    <div class="protocol-action-row__head">
-        <span class="protocol-line__number" aria-hidden="true"></span>
-        <span class="protocol-action-row__title">Мероприятие</span>
+    <div class="protocol-action-row__head smk-editor__row-head">
+        <strong>Мероприятие <span class="protocol-line__number"></span></strong>
         <button class="protocol-remove-button" type="button" data-remove-row aria-label="Удалить мероприятие" title="Удалить мероприятие">×</button>
     </div>
     {# The protocol decision's layout: the wording and «Срок» on one row. #}
     <div class="protocol-action-row__statement">
         <label>
-            <span class="visually-hidden-label">Что необходимо сделать</span>
+            <span class="smk-editor__label">Что необходимо сделать</span>
             <textarea name="actions-{{ row.index }}-text" rows="2" placeholder="Что необходимо сделать">{{ row.text }}</textarea>
             {% if row.errors.text %}<span class="field-error">{{ row.errors.text }}</span>{% endif %}
         </label>

@@ -126,16 +126,12 @@
         const target = event.target;
         if (target.matches('[data-add-row]')) {
             const block = target.closest('[data-block]');
-            // The add button lives inside the section's `<summary>`, where a
-            // click would otherwise toggle the disclosure shut on the row that
-            // was just added.
-            event.preventDefault();
-            if (block.tagName === 'DETAILS') block.open = true;
             const list = block.querySelector('[data-row-list]');
             list.append(block.querySelector('[data-row-template]').content.cloneNode(true));
             renumber(block);
             syncAllPairs();
             syncNonConformityOptions();
+            list.lastElementChild.querySelector('textarea').focus();
             return;
         }
         if (target.matches('[data-remove-row]')) {
@@ -143,8 +139,21 @@
             const list = block.querySelector('[data-row-list]');
             // The server requires at least one row in both blocks, so the last
             // one stays and is simply cleared.
-            if (rowsOf(block).length > 1) {
-                target.closest('[data-row]').remove();
+            const rows = rowsOf(block);
+            const row = target.closest('[data-row]');
+            if (rows.length > 1) {
+                if (block.dataset.block === 'nonconformities') {
+                    const removed = rows.indexOf(row);
+                    // Keep each link attached to its finding when row indices shift.
+                    form.querySelectorAll('[data-non-conformity-select]').forEach((select) => {
+                        if (!select.value) return;
+                        const position = Number(select.value);
+                        select.dataset.selected = position === removed
+                            ? '' : String(position - (position > removed ? 1 : 0));
+                    });
+                }
+                row.remove();
+                block.querySelector('[data-add-row]').focus();
             } else {
                 // Cleared, not removed — and the hidden identity goes with the
                 // content: what is left is a new empty row, not the measure
@@ -171,9 +180,11 @@
         if (target.matches('[data-add-assignee]')) {
             const action = target.closest('[data-row]');
             const template = form.querySelector('[data-assignee-template]');
-            action.querySelector('[data-assignee-list]').append(template.content.cloneNode(true));
+            const list = action.querySelector('[data-assignee-list]');
+            list.append(template.content.cloneNode(true));
             renumber(target.closest('[data-block]'));
             syncAllPairs();
+            list.lastElementChild.querySelector('[data-department-select]').focus();
             return;
         }
         if (target.matches('[data-remove-assignee]')) {
@@ -291,21 +302,6 @@
             dialog.close();
         });
     }
-
-    /**
-     * A required field inside a collapsed section cannot be focused, and the
-     * browser then refuses to submit without saying why. Opening its section
-     * during the `invalid` event puts the field back on screen with the native
-     * message on it.
-     */
-    form.addEventListener(
-        'invalid',
-        (event) => {
-            const section = event.target.closest('details');
-            if (section) section.open = true;
-        },
-        true,
-    );
 
     blocks.forEach(renumber);
     syncAllPairs();

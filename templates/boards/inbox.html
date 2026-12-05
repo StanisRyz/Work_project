@@ -15,16 +15,16 @@ duplicate. Whoever works on the board and full access read it.
 {% endcomment %}
 <header class="board-head">
     <div class="board-head__title">
+        <a class="act-back-link" href="{% url 'boards:detail' board.pk %}" aria-label="К доске">←</a>
         <h1 class="user-text text-ellipsis" title="{{ board.name }}">Входящие · {{ board.name }}</h1>
         {% if not board.intake_enabled %}<span class="board-request-status board-request-status--withdrawn">Приём выключен</span>{% endif %}
     </div>
     <div class="board-head__actions">
         {% if can_manage %}<a class="link-button link-button--secondary" href="{% url 'boards:intake' board.pk %}">Приём заявок</a>{% endif %}
-        <a class="link-button link-button--secondary" href="{% url 'boards:detail' board.pk %}">К доске</a>
     </div>
 </header>
 
-<div class="board-scroll board-inbox">
+<div class="board-scroll board-inbox team-inbox">
     <section class="table-card" aria-labelledby="inbox-new-title">
         <h2 id="inbox-new-title" class="board-requests__title">Новые ({{ new_requests|length }})</h2>
         {% if new_requests %}

@@ -1,0 +1,18 @@
+<aside class="audit-workspace__surface protocol-quick-view" id="protocol-preview" aria-labelledby="protocol-preview-title" hidden>
+    <header class="audit-workspace__section-head">
+        <h2 id="protocol-preview-title">Быстрый просмотр</h2>
+        <button type="button" class="protocol-remove-button" data-protocol-preview-close aria-label="Закрыть быстрый просмотр">×</button>
+    </header>
+    <div class="protocol-quick-view__meta">
+        <strong data-preview-identity></strong>
+        <span data-preview-status></span>
+    </div>
+    <h3 class="user-text" data-preview-subject></h3>
+    <dl>
+        <dt>Автор</dt><dd data-preview-author class="user-text"></dd>
+        <dt>Дата создания</dt><dd data-preview-date></dd>
+        <dt data-preview-approval hidden>Согласование</dt><dd data-preview-progress hidden></dd>
+        <dt data-preview-awaiting hidden>Ждём решения</dt><dd data-preview-pending hidden></dd>
+    </dl>
+    <a class="link-button" data-preview-link href="{% url 'protocols:list' %}">Открыть протокол</a>
+</aside>

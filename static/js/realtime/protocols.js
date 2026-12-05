@@ -50,6 +50,7 @@
                 if (!results || typeof payload.results_html !== 'string') {
                     return;
                 }
+                registry.dispatchEvent(new CustomEvent('quality:protocol-results-replacing'));
                 results.innerHTML = payload.results_html;
                 if (window.qualityFragments) {
                     window.qualityFragments.reinitialise(results);

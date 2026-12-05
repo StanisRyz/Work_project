@@ -5,6 +5,8 @@
 
 {% block extra_head %}
 <link rel="stylesheet" href="{% static 'css/documents.css' %}?v=20261021-125">
+<link rel="stylesheet" href="{% static 'css/audit_workspaces.css' %}?v=1">
+<link rel="stylesheet" href="{% static 'css/team_workspaces.css' %}?v=1">
 {% endblock %}
 
 {% block content_class %}page-container--fill{% endblock %}
@@ -17,16 +19,20 @@ page itself on the right. The tree lists only folders this user may open
 the current folder open, and is a drop target for documents dragged out of a
 folder table (`static/js/documents.js`).
 {% endcomment %}
-<div class="doc-shell">
+<div class="doc-shell audit-workspace team-docs">
     <nav class="doc-nav" aria-label="Документация">
+        <strong class="team-library-label">Библиотека</strong>
         <form class="doc-nav__search" action="{% url 'documents:search' %}" method="get" role="search">
-            <input type="search" name="q" value="{{ query|default:'' }}" placeholder="Поиск по названию и тексту"
+            <input type="search" name="q" value="{{ query|default:'' }}" placeholder="Поиск по библиотеке"
                    aria-label="Поиск по документации" autocomplete="off">
+            <button class="doc-icon-button" type="submit" title="Найти" aria-label="Найти в документации">
+                <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
+            </button>
         </form>
         <a class="doc-nav__item{% if active_section == 'home' %} is-active{% endif %}" href="{% url 'documents:browse' %}">
-            Главная
+            Обзор
         </a>
-        <div class="doc-tree" role="tree" aria-label="Папки">
+        <div class="doc-tree" role="group" aria-label="Папки">
             {% for node in folder_tree %}{% include 'documents/includes/tree_node.html' %}{% endfor %}
         </div>
         {% if can_view_system %}

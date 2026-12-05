@@ -2,13 +2,14 @@
 
 {% block title %}Уведомления · Экосистема качества{% endblock %}
 
+{% block extra_head %}
+{% include 'includes/service_workspace_styles.html' %}
+{% endblock %}
+
 {% block content %}
-<section class="notification-page" aria-labelledby="notifications-title">
+<section class="notification-page audit-workspace service-workspace" aria-labelledby="notifications-title">
     <div class="notification-page__heading">
-        <div>
-            <p class="section-label">Рабочая лента</p>
-            <h1 id="notifications-title">Уведомления</h1>
-        </div>
+        <h1 id="notifications-title" class="service-workspace__title">Уведомления</h1>
         {% if notification_unread_count %}
         <form method="post" action="{% url 'notifications:mark_all_read' %}">
             {% csrf_token %}
@@ -18,8 +19,8 @@
     </div>
 
     <nav class="notification-filters" aria-label="Фильтр уведомлений">
-        <a class="notification-filter{% if selected_filter == 'all' %} notification-filter--active{% endif %}" href="{% url 'notifications:list' %}">Все</a>
-        <a class="notification-filter{% if selected_filter == 'unread' %} notification-filter--active{% endif %}" href="{% url 'notifications:list' %}?filter=unread">Непрочитанные{% if notification_unread_count %} ({{ notification_unread_count }}){% endif %}</a>
+        <a class="notification-filter{% if selected_filter == 'all' %} notification-filter--active{% endif %}" href="{% url 'notifications:list' %}"{% if selected_filter == 'all' %} aria-current="page"{% endif %}>Все</a>
+        <a class="notification-filter{% if selected_filter == 'unread' %} notification-filter--active{% endif %}" href="{% url 'notifications:list' %}?filter=unread"{% if selected_filter == 'unread' %} aria-current="page"{% endif %}>Непрочитанные{% if notification_unread_count %} ({{ notification_unread_count }}){% endif %}</a>
     </nav>
 
     <div class="notification-list">
@@ -31,12 +32,12 @@
                     <time datetime="{{ notification.created_at|date:'c' }}">{{ notification.created_at|date:"d.m.Y H:i" }}</time>
                 </div>
                 <h2><a href="{{ notification.related_url }}">{{ notification.title }}</a></h2>
-                <p class="user-text">{{ notification.message }}</p>
-                {% if notification.actor %}<small>Инициатор: {{ notification.actor.get_full_name|default:notification.actor.username }}</small>{% endif %}
+                <p class="user-text">{{ notification.message|linebreaksbr }}</p>
+                {% if notification.actor %}<small class="user-text">Инициатор: {{ notification.actor.get_full_name|default:notification.actor.username }}</small>{% endif %}
             </div>
             <div class="notification-card__actions">
                 {# Caption follows the source: акт, протокол or задача. #}
-                <a class="link-button" href="{{ notification.related_url }}">{{ notification.related_label }}</a>
+                <a class="link-button link-button--secondary link-button--compact" href="{{ notification.related_url }}">{{ notification.related_label }}</a>
                 {% if not notification.is_read %}
                 <form method="post" action="{% url 'notifications:mark_read' notification.pk %}">
                     {% csrf_token %}

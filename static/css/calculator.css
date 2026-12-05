@@ -45,20 +45,22 @@
 
 .calculator-module .calc-tab:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
-.calculator-module .calc-panel[hidden] { display: none; }
+.calculator-module .calc-panel[hidden],
+.calculator-module #calc-calibration-diameter-field[hidden] { display: none; }
 
 /* The parameters at their own width, the result taking what is left. */
 .calc-layout {
     display: grid;
-    grid-template-columns: 465px minmax(0, 1fr);
-    gap: 12.5px;
+    grid-template-columns: minmax(330px, 38%) minmax(0, 1fr);
+    gap: 16px;
     align-items: start;
 }
 
 .calculator-module .calc-card {
-    padding: 15px 17.5px;
+    min-width: 0;
+    padding: 16px 18px;
     border: 1px solid var(--color-border);
-    border-radius: var(--radius);
+    border-radius: 14px;
     background: var(--color-surface);
 }
 
@@ -82,7 +84,7 @@
 /* Two short number fields a row — a dimension is a number, never a line. */
 .calc-fields {
     display: grid;
-    grid-template-columns: repeat(2, var(--field-short));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12.5px 15px;
 }
 
@@ -99,6 +101,7 @@
 
 .calculator-module input,
 .calculator-module select {
+    min-width: 0;
     width: 100%;
     padding: var(--control-padding);
     border: 1px solid var(--color-border);
@@ -138,43 +141,62 @@
 
 .calculator-module .calc-errors p { margin: 10px 0 0; }
 
-/* The answer: the time in the text colour, its readable form beside it. */
+/* Result summary and its expandable derivation. */
+.calc-result__heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: start;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+}
+
+.calc-result__core {
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: var(--color-surface-muted);
+    color: var(--color-muted);
+    font-size: var(--font-size-sm);
+    overflow-wrap: anywhere;
+}
+
+.calc-user-result__total {
+    padding: 12px 14px;
+    border: 1px solid var(--color-primary-border);
+    border-radius: 9px;
+    background: var(--color-primary-soft);
+}
+
 .calc-time {
-    margin-bottom: 12.5px;
     color: var(--color-text);
-    font-size: 27.5px;
-    font-weight: 600;
+    font-size: clamp(28px, 2.6vw, 40px);
+    font-weight: 700;
     font-variant-numeric: tabular-nums;
     line-height: 1.2;
 }
 
 .calc-time small {
     color: var(--color-muted);
-    font-size: var(--font-size-base);
+    font-size: var(--font-size-sm);
     font-weight: 400;
 }
 
-.calc-developer-details {
-    margin-top: 17.5px;
-    padding-top: 12.5px;
-    border-top: 1px solid var(--color-border);
-}
-
-/* Label and value on one line, in as many columns as the card has room for. */
 .calculator-module dl {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(475px, 1fr));
-    column-gap: 30px;
+    gap: 6px 12px;
     margin: 0;
 }
 
-.calculator-module dl div {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 15px;
-    padding: 5px 0;
-    border-bottom: 1px solid var(--color-border);
+.calculator-module .calc-user-result dl {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-top: 10px;
+}
+
+.calc-user-result dl > div {
+    min-width: 0;
+    padding: 8px 9px;
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    background: var(--color-surface-muted);
 }
 
 .calculator-module dt {
@@ -187,7 +209,55 @@
     color: var(--color-text);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
-    text-align: right;
+}
+
+.calc-time-breakdown { margin-top: 5px; }
+
+.calc-time-breakdown meter {
+    display: block;
+    width: 100%;
+    height: 11px;
+    accent-color: var(--color-primary);
+}
+
+.calc-time-breakdown meter::-webkit-meter-bar {
+    height: 8px;
+    border: 0;
+    background: var(--color-primary-border);
+}
+.calc-time-breakdown meter::-webkit-meter-optimum-value { background: var(--color-primary); }
+.calc-time-breakdown meter::-moz-meter-bar { background: var(--color-primary); }
+
+.calc-time-breakdown > div {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 3px 12px;
+    color: var(--color-muted);
+    font-size: var(--font-size-sm);
+}
+
+.calc-developer-details { margin-top: 14px; }
+
+.calc-developer-details summary {
+    width: fit-content;
+    color: var(--color-primary);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.calc-developer-details dl {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 315px), 1fr));
+    padding-top: 8px;
+}
+
+.calc-developer-details dl > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10px;
+    padding: 5px 0;
+    border-bottom: 1px solid var(--color-border);
 }
 
 /* ------------------------------------------------------------- Проработка */
@@ -229,21 +299,22 @@
     display: flex;
     flex-wrap: wrap;
     align-items: flex-end;
-    gap: 10px;
-    margin: 7.5px 0 0;
+    gap: 9px;
+}
+
+.calc-manual-entry {
+    padding: 12px;
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+    background: var(--color-surface-muted);
 }
 
 .calc-manual-row label {
-    display: grid;
-    gap: 3.75px;
-    width: 140px;
+    flex: 1 1 110px;
+    min-width: 0;
 }
 
-.calc-manual-row button[type="submit"] {
-    min-width: var(--control-height);
-    font-size: 20px;
-    line-height: 1;
-}
+.calc-manual-row button[type="submit"] { margin-top: 0; }
 
 .calculator-module #calc-manual-errors {
     min-height: 0;
@@ -273,7 +344,7 @@
 /* Fourteen business columns plus the action; the wrapper scrolls sideways
    when the screen is narrower than that. */
 .calculator-module .calc-table {
-    min-width: 1550px;
+    min-width: 1130px;
     border-style: hidden;
 }
 
@@ -281,10 +352,10 @@
    keeps a grid: one hairline between neighbours, header cells included. */
 .calculator-module .calc-table th,
 .calculator-module .calc-table td {
-    padding: 5px 7.5px;
+    padding: 5px 6px;
     border: 1px solid var(--color-border);
     text-align: center;
-    vertical-align: middle;
+    vertical-align: top;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
 }
@@ -293,14 +364,22 @@
     padding-top: 7.5px;
     padding-bottom: 7.5px;
     font-size: var(--font-size-sm);
+    white-space: normal;
 }
 
 .calculator-module .calc-production-input {
-    width: 120px;
+    width: 94px;
     min-width: 0;
 }
 
-.calculator-module .calc-employee { width: 175px; }
+.calculator-module input.calc-employee { width: clamp(96px, 10vw, 148px); }
+
+.calculator-module span.calc-employee {
+    display: block;
+    max-width: 150px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
 
 /* The three production-time columns hold short numbers — a batch count, a
    handful of hours — so they get a narrow field. «1С, ч» and «Сотрудник»
@@ -311,7 +390,7 @@
 }
 
 .calculator-module .calc-col-compact .calc-production-input {
-    width: 80px;
+    width: 65px;
     padding-right: 7.5px;
     padding-left: 7.5px;
 }
@@ -363,7 +442,7 @@
 }
 
 @media (max-width: 700px) {
-    .calc-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .calculator-module .calc-user-result dl { grid-template-columns: minmax(0, 1fr); }
 
     .calc-journal-filters,
     .calc-manual-row label {

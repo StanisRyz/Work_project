@@ -9,103 +9,101 @@
 
 .plate-cutting-module {
     display: grid;
-    gap: 12.5px;
+    gap: 14px;
 }
 
-.plate-cutting-module .pcut-card {
-    padding: 15px 17.5px;
+.plate-cutting-module .pcut-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(285px, 28%);
+    align-items: start;
+    gap: 16px;
+}
+
+.plate-cutting-module .pcut-card,
+.plate-cutting-module .pcut-package {
+    min-width: 0;
+    padding: 15px 17px;
     border: 1px solid var(--color-border);
-    border-radius: var(--radius);
+    border-radius: 14px;
     background: var(--color-surface);
 }
 
-.plate-cutting-module .pcut-card h2 {
-    margin: 0 0 2.5px;
+.plate-cutting-module h2,
+.plate-cutting-module .pcut-package__head h3 {
+    margin: 0;
     color: var(--color-text);
     font-size: var(--font-size-title);
-    font-weight: 600;
+    font-weight: 650;
+}
+
+.plate-cutting-module .pcut-card__heading,
+.plate-cutting-module .pcut-package__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
 }
 
 .plate-cutting-module .pcut-card__heading {
-    display: flex;
-    align-items: flex-start;
     justify-content: space-between;
-    gap: 20px;
+    padding-bottom: 9px;
+    border-bottom: 1px solid var(--color-border);
 }
-
-.plate-cutting-module .pcut-hint {
-    margin: 0;
-    color: var(--color-muted);
-    font-size: var(--font-size-sm);
-}
-
-/* ------------------------------------------------------------- packages -- */
 
 .plate-cutting-module .pcut-packages {
     display: grid;
-    margin-top: 12.5px;
+    min-width: 0;
+    gap: 12px;
 }
 
-/* A package is a line, not a box: «Пакет N», its four fields and its two
-   buttons on one row, a hairline above. The rail on the left says what the
-   package is — confirmed (green) or holding an error (red). */
 .plate-cutting-module .pcut-package {
     display: grid;
-    grid-template-columns: 80px max-content auto auto minmax(0, 1fr);
-    align-items: end;
-    column-gap: 15px;
-    padding: 10px 0 10px 12.5px;
-    border-top: 1px solid var(--color-border);
-    border-left: 3.75px solid transparent;
+    gap: 9px;
 }
 
-.plate-cutting-module .pcut-package--confirmed { border-left-color: var(--color-success-border); }
-.plate-cutting-module .pcut-package--invalid { border-left-color: var(--color-danger-border); }
+.plate-cutting-module .pcut-package--confirmed { border-inline-start: 3px solid var(--color-success-border); }
+.plate-cutting-module .pcut-package--invalid { border-inline-start: 3px solid var(--color-danger-border); }
 
-/* The head's three children take their places in the package's own row. */
-.plate-cutting-module .pcut-package__head { display: contents; }
-
-.plate-cutting-module .pcut-package__head h3 {
-    grid-row: 1;
-    grid-column: 1;
-    margin: 0;
-    color: var(--color-text);
-    font-size: var(--font-size-base);
-    font-weight: 600;
-    line-height: var(--control-height);
-    white-space: nowrap;
+.plate-cutting-module .pcut-package__status {
+    padding: 3px 7px;
+    border-radius: 6px;
+    color: var(--color-success);
+    background: var(--color-success-soft);
+    font-size: var(--font-size-sm);
 }
 
-.plate-cutting-module .pcut-fields { grid-row: 1; grid-column: 2; }
-.plate-cutting-module .pcut-package__copy { grid-row: 1; grid-column: 3; }
-.plate-cutting-module .pcut-package__remove { grid-row: 1; grid-column: 4; }
+.plate-cutting-module .pcut-package__copy { margin-inline-start: auto; }
 
-.plate-cutting-module .pcut-package__copy,
-.plate-cutting-module .pcut-package__remove {
-    min-width: var(--control-height);
-    padding-right: 8.75px;
-    padding-left: 8.75px;
+.plate-cutting-module .pcut-package :is(.pcut-package__copy, .pcut-package__remove, .pcut-package__confirm) {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: normal;
 }
 
-.plate-cutting-module .pcut-package__copy svg,
-.plate-cutting-module .pcut-package__remove svg {
-    display: block;
-}
+.plate-cutting-module .pcut-package__remove[hidden] { display: none; }
 
-/* Range, plates, holes, result — each as wide as what it holds. */
 .plate-cutting-module .pcut-fields {
     display: grid;
-    grid-template-columns: var(--field-short) var(--field-short) 225px 250px;
-    gap: 15px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     align-items: end;
+    gap: 9px 12px;
 }
 
 .plate-cutting-module label,
 .plate-cutting-module .pcut-package__result {
     display: grid;
-    gap: 3.75px;
+    gap: 4px;
+    min-width: 0;
     color: var(--color-muted);
     font-size: var(--font-size-sm);
+}
+
+.plate-cutting-module .pcut-package__result {
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
 }
 
 /* One height for every control of the row — the three inputs, the range
@@ -114,6 +112,7 @@
 .plate-cutting-module select,
 .plate-cutting-module .pcut-package__time {
     width: 100%;
+    min-width: 0;
     height: var(--control-height);
     padding: var(--control-padding);
     border: 1px solid var(--color-border);
@@ -143,21 +142,23 @@
     position: relative;
     display: flex;
     align-items: center;
-    gap: 7.5px;
+    flex-wrap: wrap;
+    gap: 8px;
 }
 
 /* What the label «Время пакета» names: read-only, so the muted inset. */
 .plate-cutting-module .pcut-package__time {
     display: flex;
-    flex: 1;
+    flex: 1 1 15rem;
     min-width: 0;
     align-items: center;
     gap: 7.5px;
-    background: var(--color-surface-muted);
+    border: 0;
+    padding: 0;
+    background: none;
 }
 
 .plate-cutting-module .pcut-package__time output {
-    flex: 1;
     min-width: 0;
     color: var(--color-text);
     font-weight: 600;
@@ -174,9 +175,7 @@
 .plate-cutting-module .pcut-package__confirm svg { display: block; }
 
 .plate-cutting-module .pcut-errors {
-    grid-row: 2;
-    grid-column: 1 / -1;
-    margin: 7.5px 0 0;
+    margin: 3px 0 0;
     color: var(--color-danger);
     font-size: var(--font-size-sm);
 }
@@ -189,11 +188,14 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    gap: 4px;
     padding: 2.5px;
     border: 0;
     border-radius: var(--radius-sm);
     background: none;
-    color: var(--color-muted);
+    color: var(--color-primary);
+    font: inherit;
+    font-weight: 600;
     cursor: pointer;
 }
 
@@ -262,13 +264,24 @@
 
 /* ---------------------------------------------------------------- total -- */
 
-/* One row: a set, how many sets, the total — each as wide as it needs. */
+/* Total and multiplier stay beside the packages on desktop. */
 .plate-cutting-module .pcut-total__grid {
     display: grid;
-    grid-template-columns: repeat(3, max-content);
-    gap: 15px 50px;
-    align-items: end;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
     margin-top: 10px;
+}
+
+.plate-cutting-module .pcut-total__metric {
+    padding: 10px 12px;
+    border: 1px solid var(--color-border);
+    border-radius: 9px;
+    background: var(--color-surface-muted);
+}
+
+.plate-cutting-module .pcut-total__metric--primary {
+    border-color: var(--color-primary-border);
+    background: var(--color-primary-soft);
 }
 
 .plate-cutting-module .pcut-total__label,
@@ -280,7 +293,6 @@
 .plate-cutting-module .pcut-set-quantity {
     display: grid;
     gap: 3.75px;
-    width: var(--field-short);
 }
 
 .plate-cutting-module .pcut-total__single,
@@ -288,7 +300,7 @@
     margin: 2.5px 0 0;
     color: var(--color-text);
     font-variant-numeric: tabular-nums;
-    line-height: var(--control-height);
+    line-height: 1.2;
 }
 
 .plate-cutting-module .pcut-total__single {
@@ -297,7 +309,7 @@
 }
 
 .plate-cutting-module .pcut-total__value {
-    font-size: 27.5px;
+    font-size: clamp(28px, 2.6vw, 40px);
     font-weight: 600;
 }
 
@@ -394,53 +406,14 @@
 
 .plate-cutting-module .pcut-conflict-actions { flex-wrap: wrap; }
 
-@media (max-width: 1375px) {
-    /* The row no longer fits: «Пакет N» and its buttons above, the fields
-       below them. */
-    .plate-cutting-module .pcut-package {
-        grid-template-columns: minmax(0, 1fr) auto auto;
-        row-gap: 7.5px;
-    }
-
-    .plate-cutting-module .pcut-fields { grid-row: 2; grid-column: 1 / -1; }
-    .plate-cutting-module .pcut-package__copy { grid-column: 2; }
-    .plate-cutting-module .pcut-package__remove { grid-column: 3; }
-    .plate-cutting-module .pcut-errors { grid-row: 3; }
+@media (max-width: 1100px) {
+    .plate-cutting-module .pcut-layout { grid-template-columns: minmax(0, 1fr); }
+    .plate-cutting-module .pcut-total__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
-@media (max-width: 1125px) {
-    .plate-cutting-module .pcut-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-
-    .plate-cutting-module .pcut-card__heading {
-        flex-direction: column;
-        align-items: stretch;
-    }
-
-    .plate-cutting-module .pcut-total__grid { grid-template-columns: repeat(2, max-content); }
-}
-
-@media (max-width: 700px) {
-    .plate-cutting-module .pcut-fields { grid-template-columns: minmax(0, 1fr); }
-
-    /* The value box and its button may wrap onto two lines rather than
-       squeeze; the button keeps its full square and is never clipped. */
-    .plate-cutting-module .pcut-package__result-row { flex-wrap: wrap; }
-    .plate-cutting-module .pcut-package__time { flex-basis: 100%; }
-
-    .plate-cutting-module .pcut-details-popup {
-        right: auto;
-        left: 0;
-        width: 100%;
-        max-width: none;
-    }
-
-    .plate-cutting-module .pcut-preset {
-        flex-direction: column;
-        align-items: stretch;
-    }
-
-    .plate-cutting-module .pcut-preset__actions { justify-content: flex-start; }
-
+@media (max-width: 670px) {
+    .plate-cutting-module .pcut-fields,
+    .plate-cutting-module .pcut-package__result,
     .plate-cutting-module .pcut-total__grid { grid-template-columns: minmax(0, 1fr); }
-    .plate-cutting-module .pcut-set-quantity { width: auto; }
+    .plate-cutting-module .pcut-preset { flex-wrap: wrap; }
 }

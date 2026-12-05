@@ -55,7 +55,7 @@
    * journal is read-only for them by design.
    */
   function productionInput(className, entry, value, label, type, attributes) {
-    if (!canManage) return '<span class="' + className + '">' + escapeHtml(value == null || value === '' ? '—' : value) + '</span>';
+    if (!canManage || (entry.productionConfirmed && className === 'calc-employee')) return '<span class="' + className + ' user-text">' + escapeHtml(value == null || value === '' ? '—' : value) + '</span>';
     var locked = entry.productionConfirmed ? ' disabled' : '';
     return '<input class="' + className + ' calc-production-input" type="' + type + '" ' + attributes + locked + ' value="' + escapeHtml(value == null ? '' : value) + '" aria-label="' + label + ' для ' + escapeHtml(entry.name) + '">';
   }
@@ -196,6 +196,7 @@
       var active = button.dataset.tab === tab;
       button.classList.toggle('calc-tab--active', active);
       button.setAttribute('aria-selected', active);
+      button.tabIndex = active ? 0 : -1;
     });
   }
   async function addCurrentCalculation() {
@@ -237,18 +238,68 @@
     } finally { setBusy(false); }
   }
 
-  function render(r, data) { resultEl.innerHTML = '<h2>Результат</h2><section class="calc-user-result"><h3>Время навивки</h3><div class="calc-time">' + formatNumber(r.totalTimeSeconds, 2) + ' с <small>(' + formatDuration(r.totalTimeSeconds) + ')</small></div><dl>' + row('Скорость навивки', formatNumber(r.standard, 2) + ' сек/мм') + row('Коэффициент сложности', '×' + formatNumber(r.complexityCoefficient, 2) + ' (учтены доп. операции)') + row('Параметр обработки — высота навивки', formatNumber(r.heightMm, 2) + ' мм') + '</dl></section><section class="calc-developer-details"><h3>Коэффициенты и детали расчёта</h3><dl>' + row('Высота навивки', formatNumber(r.heightMm, 2) + ' мм') + row('Рассчитанная масса', formatNumber(r.massKg, 4) + ' кг') + row('Стандартный коэффициент (4,4 × 0,3 / толщина)', formatNumber(r.standard, 2) + ' сек/мм') + row('Время навивки', formatNumber(r.windingTimeSeconds, 2) + ' с') + row('Калибровка', data.calibration) + (data.calibration === 'Да' ? row('Радиус калибровки', formatNumber(data.calibrationDiameterMm, 2) + ' мм') + row('Время калибровки', formatNumber(r.calibrationTimeSeconds, 2) + ' с') : '') + row(data.d < 80 ? 'Базовое время доп. операций для d < 80' : 'Базовое время доп. операций от массы', formatNumber(r.baseAdditionalTimeFromMassSeconds, 2) + ' с') + row('Базовое время доп. операций с калибровкой', formatNumber(r.baseAdditionalTimeSeconds, 2) + ' с') + row('Множитель ширины b', '×' + formatNumber(r.widthMultiplier, 2)) + row('Множитель толщины', '×' + formatNumber(r.thicknessMultiplier, 2)) + row('Множитель массы', '×' + formatNumber(r.massMultiplier, 2)) + row('Множитель высоты', '×' + formatNumber(r.heightMultiplier, 2)) + row('Множитель внутреннего диаметра d', '×' + formatNumber(r.innerDiameterMultiplier, 2)) + row('Время дополнительных операций', formatNumber(r.additionalOperationsTimeSeconds, 2) + ' с') + '</dl></section>'; }
-
-  var renderWithoutHoopDetails = render;
-  render = function (calculation, data) {
-    renderWithoutHoopDetails(calculation, data);
-    var details = resultEl.querySelector('.calc-developer-details dl');
-    details.insertAdjacentHTML('beforeend', row('Отношение d / H', formatNumber(calculation.hoopRatio, 2)) + row('Минимум обручности по d', '×' + formatNumber(calculation.hoopDiameterFactor, 2)) + row('Коэффициент обручности', '×' + formatNumber(calculation.hoopMultiplier, 2)));
-  };
+  function render(r, data) {
+    var details = [
+      row('Высота навивки', formatNumber(r.heightMm, 2) + ' мм'),
+      row('Рассчитанная масса', formatNumber(r.massKg, 4) + ' кг'),
+      row('Стандартный коэффициент (4,4 × 0,3 / толщина)', formatNumber(r.standard, 2) + ' сек/мм'),
+      row('Время навивки', formatNumber(r.windingTimeSeconds, 2) + ' с'),
+      row('Калибровка', escapeHtml(data.calibration)),
+      data.calibration === 'Да'
+        ? row('Радиус калибровки', formatNumber(data.calibrationDiameterMm, 2) + ' мм')
+          + row('Время калибровки', formatNumber(r.calibrationTimeSeconds, 2) + ' с')
+        : '',
+      row(data.d < 80 ? 'Базовое время доп. операций для d < 80' : 'Базовое время доп. операций от массы', formatNumber(r.baseAdditionalTimeFromMassSeconds, 2) + ' с'),
+      row('Базовое время доп. операций с калибровкой', formatNumber(r.baseAdditionalTimeSeconds, 2) + ' с'),
+      row('Множитель ширины b', '×' + formatNumber(r.widthMultiplier, 2)),
+      row('Множитель толщины', '×' + formatNumber(r.thicknessMultiplier, 2)),
+      row('Множитель массы', '×' + formatNumber(r.massMultiplier, 2)),
+      row('Множитель высоты', '×' + formatNumber(r.heightMultiplier, 2)),
+      row('Множитель внутреннего диаметра d', '×' + formatNumber(r.innerDiameterMultiplier, 2)),
+      row('Время дополнительных операций', formatNumber(r.additionalOperationsTimeSeconds, 2) + ' с'),
+      row('Отношение d / H', formatNumber(r.hoopRatio, 2)),
+      row('Минимум обручности по d', '×' + formatNumber(r.hoopDiameterFactor, 2)),
+      row('Коэффициент обручности', '×' + formatNumber(r.hoopMultiplier, 2)),
+    ];
+    var detailsWereOpen = resultEl.querySelector('details[open]') !== null;
+    resultEl.innerHTML =
+      '<header class="calc-result__heading"><h2>Результат</h2><span class="calc-result__core">'
+      + escapeHtml(api.magneticCoreName(data)) + '</span></header>'
+      + '<section class="calc-user-result"><div class="calc-user-result__total"><h3>Расчётное время</h3>'
+      + '<div class="calc-time">' + formatNumber(r.totalTimeSeconds, 2) + ' с <small>' + formatDuration(r.totalTimeSeconds) + '</small></div></div>'
+      + '<dl>' + row('Скорость навивки', formatNumber(r.standard, 2) + ' с/мм')
+      + row('Коэффициент сложности', '×' + formatNumber(r.complexityCoefficient, 2))
+      + row('Высота навивки', formatNumber(r.heightMm, 2) + ' мм') + '</dl>'
+      + '<div class="calc-time-breakdown"><meter tabindex="-1" aria-hidden="true" min="0" max="' + r.totalTimeSeconds
+      + '" value="' + r.windingTimeSeconds + '"></meter>'
+      + '<div><span>Навивка · ' + formatNumber(r.windingTimeSeconds, 2) + ' с</span><span>Дополнительные операции · '
+      + formatNumber(r.additionalOperationsTimeSeconds, 2) + ' с</span></div></div></section>'
+      + '<details class="calc-developer-details"' + (detailsWereOpen ? ' open' : '') + '>'
+      + '<summary>Коэффициенты и детали расчёта</summary><dl>' + details.join('') + '</dl></details>';
+  }
 
   ['d', 'D'].forEach(function (name) { form.elements[name].addEventListener('input', showHeight); });
   form.elements.calibration.addEventListener('change', toggleCalibrationDiameter);
-  root.querySelector('.calc-tabs').addEventListener('click', function (event) { if (event.target.matches('.calc-tab')) switchTab(event.target.dataset.tab); });
+  var tabList = root.querySelector('.calc-tabs');
+  var tabButtons = Array.from(tabList.querySelectorAll('.calc-tab'));
+  tabList.addEventListener('click', function (event) {
+    if (event.target.matches('.calc-tab')) switchTab(event.target.dataset.tab);
+  });
+  tabList.addEventListener('keydown', function (event) {
+    var current = tabButtons.indexOf(event.target);
+    if (current < 0) return;
+    var next;
+    switch (event.key) {
+      case 'ArrowRight': next = (current + 1) % tabButtons.length; break;
+      case 'ArrowLeft': next = (current + tabButtons.length - 1) % tabButtons.length; break;
+      case 'Home': next = 0; break;
+      case 'End': next = tabButtons.length - 1; break;
+      default: return;
+    }
+    event.preventDefault();
+    switchTab(tabButtons[next].dataset.tab);
+    tabButtons[next].focus();
+  });
   nameFilter.addEventListener('input', renderJournal);
   // A touched production cell holds unsaved input from here on, and is what
   // `applyRemoteEntries()` carries across a live update.
@@ -322,7 +373,7 @@
     deleteError.textContent = '';
     deleteAccept.disabled = false;
     deleteDialog.showModal();
-    deleteAccept.focus();
+    document.getElementById('calc-delete-cancel').focus();
   }
   async function confirmDelete() {
     if (pendingDeleteId == null) return;
@@ -341,12 +392,16 @@
     pendingDeleteId = null;
     deleteDialog.close();
     renderJournal();
+    nameFilter.focus();
     setStatus('Строка удалена из «Проработки».');
   }
   if (deleteDialog) {
     document.getElementById('calc-delete-cancel').addEventListener('click', function () { deleteDialog.close(); });
     deleteAccept.addEventListener('click', function () { confirmDelete(); });
-    deleteDialog.addEventListener('close', function () { pendingDeleteId = null; });
+    deleteDialog.addEventListener('close', function () {
+      // An Escape close event may arrive after the dialog has already reopened.
+      if (!deleteDialog.open) pendingDeleteId = null;
+    });
   }
 
   reloadButton.addEventListener('click', function () { if (!busy) loadJournal(); });
@@ -388,8 +443,19 @@
   form.addEventListener('submit', function (event) {
     event.preventDefault();
     var data = input(), errors = api.validateInput(data);
-    errorsEl.innerHTML = Object.keys(errors).map(function (key) { return '<p>' + errors[key] + '</p>'; }).join('');
-    if (Object.keys(errors).length) {
+    var invalidFields = Object.keys(errors);
+    errorsEl.innerHTML = invalidFields.map(function (key) { return '<p>' + escapeHtml(errors[key]) + '</p>'; }).join('');
+    Array.from(form.elements).forEach(function (field) {
+      if (errors[field.name]) {
+        field.setAttribute('aria-invalid', 'true');
+        field.setAttribute('aria-describedby', errorsEl.id);
+      } else {
+        field.removeAttribute('aria-invalid');
+        field.removeAttribute('aria-describedby');
+      }
+    });
+    if (invalidFields.length) {
+      form.elements[invalidFields[0]].focus();
       latestCalculation = null;
       resultEl.innerHTML = '<h2>Результат</h2><p class="calc-placeholder">Расчёт не выполнен: исправьте параметры формы.</p>';
       return;

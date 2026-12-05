@@ -5,6 +5,8 @@
 
 {% block extra_head %}
 <link rel="stylesheet" href="{% static 'css/protocols.css' %}?v=20261021-125">
+<link rel="stylesheet" href="{% static 'css/audit_workspaces.css' %}?v=1">
+<link rel="stylesheet" href="{% static 'css/protocol_workspace.css' %}?v=1">
 {% endblock %}
 
 {% block content_class %}page-container--fill{% endblock %}
@@ -14,10 +16,11 @@
 The registry opens on its tabs, like Акты and Задачи. «В работе» is written
 against every live status, not only «Черновик».
 {% endcomment %}
+<div class="audit-workspace protocol-workspace">
 <div class="act-registry-toolbar" data-registry-memory="protocols:{{ request.user.pk }}">
     <nav class="act-registry-tabs" aria-label="Область списка протоколов">
-        <a class="act-registry-tabs__link{% if tab == 'work' %} act-registry-tabs__link--active{% endif %}" href="?tab=work">В работе <span class="tab-count">{{ tab_counts.work }}</span></a>
-        <a class="act-registry-tabs__link{% if tab == 'archive' %} act-registry-tabs__link--active{% endif %}" href="?tab=archive">Архив <span class="tab-count">{{ tab_counts.archive }}</span></a>
+        <a class="act-registry-tabs__link{% if tab == 'work' %} act-registry-tabs__link--active{% endif %}" href="?tab=work"{% if tab == 'work' %} aria-current="page"{% endif %}>В работе <span class="tab-count">{{ tab_counts.work }}</span></a>
+        <a class="act-registry-tabs__link{% if tab == 'archive' %} act-registry-tabs__link--active{% endif %}" href="?tab=archive"{% if tab == 'archive' %} aria-current="page"{% endif %}>Архив <span class="tab-count">{{ tab_counts.archive }}</span></a>
     </nav>
     <div class="act-registry-toolbar__actions">
         <a class="link-button link-button--secondary" href="{% query_with export='xlsx' %}" title="Выгрузить список в Excel" download>Excel</a>
@@ -30,9 +33,15 @@ Only the results are replaced by a live refresh: the tabs and «Создать
 протокол» stay untouched, and the client re-sends the page's own query string
 so the current tab survives.
 {% endcomment %}
-<div class="fill-region" data-live-protocol-registry data-fragment-url="{% url 'protocols:list_fragment' %}">
-    <div class="fill-region" data-live-protocol-registry-results>
+<div class="protocol-registry" data-live-protocol-registry data-fragment-url="{% url 'protocols:list_fragment' %}">
+    <div class="protocol-registry__results" data-live-protocol-registry-results>
         {% include 'protocols/includes/registry_results.html' %}
     </div>
+    {% include 'protocols/includes/registry_preview.html' %}
 </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'js/protocol_workspace.js' %}?v=1" defer></script>
 {% endblock %}

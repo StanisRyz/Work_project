@@ -1,0 +1,111 @@
+/* Calculator and account screens reuse the palette of the other workspaces. */
+.service-workspace .service-workspace__title {
+    margin: 0;
+    color: var(--color-text);
+    font-size: var(--font-size-page);
+    font-weight: 650;
+}
+
+.service-workspace.quick-search-page { max-width: none; gap: 14px; }
+.service-workspace .quick-search-page__form { flex-wrap: wrap; }
+.service-workspace .quick-search-page__form input { min-width: 12rem; }
+.service-workspace .quick-search-group { border-radius: 14px; }
+.service-workspace .quick-search-group h2 {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+}
+.service-workspace .quick-search-group ul { display: grid; gap: 6px; }
+.service-workspace .quick-search-hit {
+    border: 1px solid var(--color-border);
+    background: var(--color-surface-muted);
+}
+.service-workspace .quick-search-hit:hover { background: var(--color-primary-soft); }
+
+.notification-page.service-workspace { gap: 12px; }
+.service-workspace .notification-page__heading {
+    padding: 0;
+    border: 0;
+    background: none;
+}
+.service-workspace .notification-filters {
+    justify-content: flex-start;
+    gap: 4px;
+    padding: 0;
+    border: 0;
+    border-bottom: 1px solid var(--color-border);
+    border-radius: 0;
+    background: none;
+}
+.service-workspace .notification-filter {
+    padding-inline: 12px;
+    margin-bottom: -1px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    background: transparent;
+}
+.service-workspace .notification-filter--active {
+    border-color: var(--color-primary);
+    color: var(--color-text);
+}
+.service-workspace .notification-card {
+    align-items: flex-start;
+    min-width: 0;
+    border-radius: 14px;
+    background: var(--color-surface);
+}
+.service-workspace .notification-card--unread { border-inline-start-color: var(--color-primary); }
+.service-workspace .notification-card__meta { flex-wrap: wrap; }
+.service-workspace .notification-card__meta > span {
+    padding: 3px 7px;
+    border-radius: 6px;
+    background: var(--color-surface-muted);
+}
+.service-workspace .notification-card h2 a { color: var(--color-primary-dark); }
+.service-workspace .notification-card__actions { flex-wrap: wrap; }
+.service-workspace .notification-card__content p { margin-block: 4px; }
+
+.service-auth {
+    min-height: 0;
+    place-items: start center;
+    padding: clamp(28px, 6vh, 72px) 0;
+}
+.service-auth .auth-panel {
+    width: min(460px, 100%);
+    border-radius: 15px;
+    padding: 22px 24px;
+}
+.service-auth .auth-panel h1 {
+    margin: 0 0 10px;
+    font-size: var(--font-size-page);
+    font-weight: 650;
+}
+.service-auth .auth-form { gap: 12px; margin-top: 14px; }
+.service-auth .auth-form label { gap: 4px; font-size: var(--font-size-sm); }
+.service-auth .auth-form input { min-width: 0; background: var(--color-surface-muted); }
+
+/* No geometry changes to the shared header. Only the panels in these screens
+   adopt the workspace palette; the same buttons and handlers remain in use. */
+.app-main:has(.service-auth--login) .topbar .sidebar-toggle { display: none; }
+
+.app-main:has(.service-workspace) :is(.notification-menu__popup, .profile-menu__popup, [data-password-modal]),
+body:has(.service-workspace) [data-confirm-modal] {
+    border-color: #e1d9cd;
+    border-radius: 14px;
+    background: #fffdfa;
+    overflow-wrap: anywhere;
+}
+
+.app-main:has(.service-workspace) .profile-menu[open] summary {
+    border-radius: var(--radius);
+    background: #faedde;
+}
+
+.app-main:has(.service-workspace) .notification-menu__item--unread { background: #faedde; }
+
+.service-workspace dialog.app-modal {
+    border-radius: 14px;
+    overflow-wrap: anywhere;
+}

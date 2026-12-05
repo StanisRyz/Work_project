@@ -15,9 +15,8 @@ on the server.
 
     {% for error in form.non_field_errors %}<p class="field-error protocol-editor__error">{{ error }}</p>{% endfor %}
 
-    <details class="protocol-section" data-block="participants" open>
+    <details class="protocol-section" id="protocol-participants" tabindex="-1" data-block="participants" open>
         <summary class="protocol-section__summary">
-            <span class="protocol-section__icon" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24"><path d="M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 10.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M21 19v-1a4 4 0 0 0-3-3.9M16.5 3.7a4 4 0 0 1 0 7.6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"/></svg></span>
             <span class="protocol-section__title">Участники</span>
             {% comment %}
             The author counts: they are a participant row like any other, just
@@ -54,9 +53,8 @@ on the server.
         </div>
     </details>
 
-    <details class="protocol-section" data-block="agenda" open>
+    <details class="protocol-section" id="protocol-agenda" tabindex="-1" data-block="agenda" open>
         <summary class="protocol-section__summary">
-            <span class="protocol-section__icon" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"/></svg></span>
             <span class="protocol-section__title">Повестка</span>
             <span class="protocol-section__count" data-section-count>{{ form.agenda_rows|length }}</span>
             <button class="link-button link-button--secondary link-button--compact protocol-section__add" type="button" data-add-row>+ Вопрос</button>
@@ -75,9 +73,8 @@ on the server.
         </div>
     </details>
 
-    <details class="protocol-section" data-block="speeches" open>
+    <details class="protocol-section" id="protocol-speeches" tabindex="-1" data-block="speeches" open>
         <summary class="protocol-section__summary">
-            <span class="protocol-section__icon" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"/></svg></span>
             <span class="protocol-section__title">Слушали</span>
             <span class="protocol-section__count" data-section-count>{{ form.speech_rows|length }}</span>
             <button class="link-button link-button--secondary link-button--compact protocol-section__add" type="button" data-add-row>+ Выступление</button>
@@ -96,9 +93,8 @@ on the server.
         </div>
     </details>
 
-    <details class="protocol-section" data-block="actions" open>
+    <details class="protocol-section" id="protocol-actions" tabindex="-1" data-block="actions" open>
         <summary class="protocol-section__summary">
-            <span class="protocol-section__icon" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M8.5 12.5l2.5 2.5 4.5-5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"/></svg></span>
             <span class="protocol-section__title">Задачи</span>
             <span class="protocol-section__count" data-section-count>{{ form.action_rows|length }}</span>
             <button class="link-button link-button--secondary link-button--compact protocol-section__add" type="button" data-add-row>+ Задача</button>
@@ -126,25 +122,4 @@ on the server.
         </div>
     </details>
 
-    <div class="protocol-editor__actions">
-        <a class="link-button link-button--secondary" href="{% url 'protocols:list' %}">К списку протоколов</a>
-        <button class="link-button link-button--secondary" type="submit" data-protocol-workflow-submit>Сохранить черновик</button>
-        {% if can_send_for_approval %}
-            {% comment %}
-            Author-only, and it posts *this* form — the same fields «Сохранить
-            черновик» posts — to the submission endpoint, so what goes for
-            approval is exactly what is on screen. The view saves the draft
-            first and only then calls `send_protocol_for_approval()`; both
-            re-check status and author under the row lock.
-            {% endcomment %}
-            <button class="link-button" type="button"
-                    data-protocol-workflow-submit
-                    data-confirm
-                    data-confirm-form="protocol-editor-form"
-                    data-confirm-form-action="{% url 'protocols:send_for_approval' protocol.pk %}"
-                    data-confirm-title="Отправить протокол на согласование?"
-                    data-confirm-text="Текущее содержимое протокола будет сохранено и отправлено согласующим. Пока согласование активно, документ доступен только для чтения — изменить его можно будет лишь после возврата на доработку."
-                    data-confirm-label="Отправить">Отправить на согласование</button>
-        {% endif %}
-    </div>
 </form>

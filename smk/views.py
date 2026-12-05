@@ -66,7 +66,7 @@ def _form_context(form, confirmation=None, *, source=None):
     editing = source is not None
     return {
         'active_page': 'smk',
-        'header_title': source.label if editing else 'Задача СМК',
+        'header_title': 'СМК',
         'form': form,
         'source': source,
         'editing': editing,
@@ -74,14 +74,7 @@ def _form_context(form, confirmation=None, *, source=None):
             reverse('smk:edit', args=[source.pk]) if editing
             else reverse('smk:create')
         ),
-        'page_title': f'Редактирование {source.label}' if editing else 'Задача СМК',
-        'page_lead': (
-            'Исправьте данные аудита. Задачи будут переназначены только по '
-            'изменённым мероприятиям.'
-            if editing else
-            'Корректирующие мероприятия по результатам аудита. '
-            'Каждое мероприятие становится отдельной задачей.'
-        ),
+        'page_title': f'Редактирование {source.label}' if editing else 'Создание записи СМК',
         'back_url': (
             reverse('smk:detail', args=[source.pk]) if editing
             else reverse('smk:list')

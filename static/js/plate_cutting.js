@@ -168,9 +168,11 @@
     var button = element.querySelector('[data-confirm-package]');
     button.classList.toggle('link-button--success', !confirmed);
     button.classList.toggle('link-button--secondary', confirmed);
-    button.innerHTML = confirmed ? EDIT_ICON : CHECK_ICON;
-    button.setAttribute('aria-label', confirmed ? 'Редактировать пакет' : 'Подтвердить пакет');
-    button.title = confirmed ? 'Редактировать пакет' : 'Подтвердить пакет';
+    var label = confirmed ? 'Редактировать пакет' : 'Подтвердить пакет';
+    button.innerHTML = (confirmed ? EDIT_ICON : CHECK_ICON) + '<span>' + label + '</span>';
+    button.setAttribute('aria-label', label);
+    button.title = label;
+    element.querySelector('[data-package-status]').hidden = !confirmed;
   }
 
   /** Recalculate base totals, then apply quantity only to a fully confirmed set. */

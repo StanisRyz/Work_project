@@ -18,6 +18,12 @@ sit at the top of the card, under the progress line and above the list of
     {% endcomment %}
     <p class="protocol-approval-progress">Согласовано: {{ approval_progress.approved }} из {{ approval_progress.total }} · Редакция {{ approval_progress.revision }}</p>
     {% if can_decide_approval %}
+        <div class="protocol-workspace__notice">
+            <strong>Требуется ваше согласование</strong>
+            {% for row in current_approvals %}
+                {% if row.approval.user_id == request.user.pk and row.reason %}<p>{{ row.reason }}</p>{% endif %}
+            {% endfor %}
+        </div>
         <div class="protocol-approval-panel__actions">
             {% comment %}
             Both decisions live on the protocol page, never on the task

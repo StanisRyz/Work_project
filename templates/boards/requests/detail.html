@@ -5,9 +5,12 @@
 
 {% block extra_head %}
 <link rel="stylesheet" href="{% static 'css/boards.css' %}?v=20261021-125">
+<link rel="stylesheet" href="{% static 'css/audit_workspaces.css' %}?v=1">
+<link rel="stylesheet" href="{% static 'css/team_workspaces.css' %}?v=1">
 {% endblock %}
 
 {% block content %}
+<div class="audit-workspace team-requests team-requests--detail">
 {% comment %}
 One request, for its author and the board's readers who do not sort it
 (whoever does is taken to «Входящие»). What was asked and what became of it —
@@ -31,5 +34,9 @@ author of a new one.
         </div>
     {% endif %}
 </section>
-{% include 'boards/includes/request_summary.html' %}
+<div class="team-request-detail">
+    {% include 'boards/includes/request_summary.html' %}
+    {% include 'boards/includes/request_facts.html' %}
+</div>
+</div>
 {% endblock %}

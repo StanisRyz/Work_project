@@ -5,6 +5,8 @@
 
 {% block extra_head %}
 <link rel="stylesheet" href="{% static 'css/protocols.css' %}?v=20261021-125">
+<link rel="stylesheet" href="{% static 'css/audit_workspaces.css' %}?v=1">
+<link rel="stylesheet" href="{% static 'css/protocol_workspace.css' %}?v=1">
 {% endblock %}
 
 {% block content %}
@@ -12,7 +14,7 @@
 <div hidden data-live-protocol-config
      data-live-protocol-id="{{ protocol.pk }}"
      data-heading-url="{% url 'protocols:heading_fragment' protocol.pk %}"
-     data-approval-url="{% url 'protocols:approval_fragment' protocol.pk %}"
+     data-approval-url="{% url 'protocols:approval_fragment' protocol.pk %}?tab={{ detail_tab }}"
      data-content-url="{% url 'protocols:content_fragment' protocol.pk %}"
      data-history-url="{% url 'protocols:history_fragment' protocol.pk %}"
      data-comments-url="{% url 'protocols:comments_fragment' protocol.pk %}"
@@ -31,10 +33,17 @@ round, then «Обсуждение», beside every tab. The heading container is
 `display: contents` (`.act-summary`), so its live replacement changes nothing
 in the grid.
 {% endcomment %}
-<div class="act-page protocol-page">
+<div class="act-page protocol-page audit-workspace protocol-workspace">
 <div class="act-summary" data-live-protocol-heading>
     {% include 'protocols/includes/detail_heading.html' %}
 </div>
+
+<nav class="act-detail-tabs protocol-workspace__tabs" aria-label="Разделы протокола">
+    <a class="act-detail-tabs__link{% if detail_tab == 'protocol' %} act-detail-tabs__link--active{% endif %}" href="?tab=protocol"{% if detail_tab == 'protocol' %} aria-current="page"{% endif %}><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM15 3v5h4M8 13h8M8 17h6"/></svg>Протокол</a>
+    <a class="act-detail-tabs__link{% if detail_tab == 'history' %} act-detail-tabs__link--active{% endif %}" href="?tab=history"{% if detail_tab == 'history' %} aria-current="page"{% endif %}><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v5l3 2M4 12a8 8 0 1 0 2.3-5.7M4 5v4h4"/></svg>История</a>
+    <a class="act-detail-tabs__link{% if detail_tab == 'collaboration' %} act-detail-tabs__link--active{% endif %}" href="?tab=collaboration"{% if detail_tab == 'collaboration' %} aria-current="page"{% endif %}><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 12 5-5a3 3 0 1 1 4 4l-7 7a5 5 0 0 1-7-7l7-7"/></svg>Вложения</a>
+    <a class="act-detail-tabs__link{% if detail_tab == 'activities' %} act-detail-tabs__link--active{% endif %}" href="?tab=activities"{% if detail_tab == 'activities' %} aria-current="page"{% endif %}><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m10 13 4-4M7 17l-1 1a3 3 0 1 1-4-4l4-4a3 3 0 0 1 4 0M17 7l1-1a3 3 0 1 1 4 4l-4 4a3 3 0 0 1-4 0"/></svg>Связанные мероприятия</a>
+</nav>
 
 <aside class="act-side-column" aria-label="Согласование и обсуждение">
     <div class="act-side-live protocol-approval-side" data-live-protocol-approval>
@@ -64,13 +73,6 @@ when they are ready.
     </div>
     <a class="link-button" href="{% url 'protocols:list' %}">К списку протоколов</a>
 </div>
-
-<nav class="act-detail-tabs" aria-label="Разделы протокола">
-    <a class="act-detail-tabs__link{% if detail_tab == 'protocol' %} act-detail-tabs__link--active{% endif %}" href="?tab=protocol"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM15 3v5h4M8 13h8M8 17h6"/></svg>Протокол</a>
-    <a class="act-detail-tabs__link{% if detail_tab == 'history' %} act-detail-tabs__link--active{% endif %}" href="?tab=history"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v5l3 2M4 12a8 8 0 1 0 2.3-5.7M4 5v4h4"/></svg>История</a>
-    <a class="act-detail-tabs__link{% if detail_tab == 'collaboration' %} act-detail-tabs__link--active{% endif %}" href="?tab=collaboration"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 12 5-5a3 3 0 1 1 4 4l-7 7a5 5 0 0 1-7-7l7-7"/></svg>Вложения</a>
-    <a class="act-detail-tabs__link{% if detail_tab == 'activities' %} act-detail-tabs__link--active{% endif %}" href="?tab=activities"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m10 13 4-4M7 17l-1 1a3 3 0 1 1-4-4l4-4a3 3 0 0 1 4 0M17 7l1-1a3 3 0 1 1 4 4l-4 4a3 3 0 0 1-4 0"/></svg>Связанные мероприятия</a>
-</nav>
 
 {% if save_error %}<p class="field-error protocol-editor__error">{{ save_error }}</p>{% endif %}
 
@@ -115,6 +117,7 @@ is looking at it arrives as a live replacement of the read-only block. Without
 the script that editor's «+»/«×» buttons would do nothing until a reload.
 {% endcomment %}
 {% if detail_tab == 'protocol' %}
-    <script src="{% static 'js/protocol_editor.js' %}?v=20261006-1"></script>
+    <script src="{% static 'js/protocol_workspace.js' %}?v=1" defer></script>
+    <script src="{% static 'js/protocol_editor.js' %}?v=20261205-1"></script>
 {% endif %}
 {% endblock %}

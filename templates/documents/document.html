@@ -13,6 +13,7 @@ Every control is drawn only for a user who may use it and posts to an endpoint
 that asks the same rule again.
 {% endcomment %}
 <header class="doc-head">
+    <a class="act-back-link team-docs__back" href="{{ parent_url }}" aria-label="К папке">←</a>
     <div class="doc-head__titles">
         {% include 'documents/includes/breadcrumbs.html' %}
         <h1 class="doc-head__title">
@@ -89,27 +90,6 @@ that asks the same rule again.
     </form>
 </div>
 {% endif %}
-{% if pending_version %}
-<div class="doc-banner{% if can_decide %} doc-banner--action{% endif %}" role="status">
-    <span>Версия {{ pending_version.full_label }} на согласовании{% if pending_version.comment %}: <span class="user-text">{{ pending_version.comment }}</span>{% endif %}.
-        {% if not selected_version or selected_version.pk != pending_version.pk %}<a href="?version={{ pending_version.pk }}">Открыть её</a>{% endif %}</span>
-    {% if can_decide %}
-    <div class="doc-banner__actions">
-        <form method="post" action="{% url 'documents:document_version_approve' document.pk pending_version.pk %}">
-            {% csrf_token %}
-            <button class="link-button link-button--success link-button--compact" type="submit">Согласовать</button>
-        </form>
-        <button class="link-button link-button--warning link-button--compact" type="button"
-                data-confirm data-confirm-url="{% url 'documents:document_version_return' document.pk pending_version.pk %}"
-                data-confirm-title="Вернуть версию"
-                data-confirm-text="Версия {{ pending_version.full_label }} вернётся загрузившему. Остальные согласования этого круга будут отменены."
-                data-confirm-label="Вернуть" data-confirm-variant="warning"
-                data-confirm-comment="required" data-confirm-comment-label="Причина возврата"
-                data-confirm-comment-error="Укажите причину возврата.">Вернуть</button>
-    </div>
-    {% endif %}
-</div>
-{% endif %}
 {% if selected_version and not is_viewing_current and selected_version.pk != pending_version.pk %}
 <div class="doc-banner doc-banner--muted" role="status">
     <span>Открыта версия {{ selected_version.full_label }}{% if selected_version.approval_status == 'RETURNED' %} — возвращена при согласовании{% endif %}, не текущая.</span>
@@ -155,6 +135,16 @@ that asks the same rule again.
 
 <div class="doc-main__body doc-view">
     <section class="doc-view__preview" aria-label="Просмотр">
+        {% if selected_version %}
+            <header class="team-docs__preview-head">
+                <h2>Версия {{ selected_version.full_label }}</h2>
+                {% if is_viewing_current %}<span class="doc-status doc-status--active">Текущая</span>{% endif %}
+                {% if selected_version.approval_status == 'PENDING' %}<span class="doc-status doc-status--draft">На согласовании</span>{% elif selected_version.approval_status == 'RETURNED' %}<span class="doc-status doc-status--cancelled">Возвращена</span>{% endif %}
+                {% if preview.kind == 'pdf' or preview.kind == 'image' or preview.kind == 'text' %}
+                    <a class="link-button link-button--secondary link-button--compact" href="{% url 'documents:document_version_download' document.pk selected_version.pk %}">Скачать версию</a>
+                {% endif %}
+            </header>
+        {% endif %}
         {% if preview.kind == 'pdf' %}
             <iframe class="doc-viewer" src="{{ preview_url }}" title="{{ document.title }}"></iframe>
         {% elif preview.kind == 'image' %}
@@ -171,21 +161,44 @@ that asks the same rule again.
     </section>
 
     <aside class="doc-view__side" aria-label="Сведения о документе">
+        {% if pending_version or approval_rows %}
         <details class="doc-side" open>
-            <summary class="doc-side__title">Карточка</summary>
-            <dl class="doc-facts">
-                <dt>Обозначение</dt><dd>{{ document.designation|default:'—' }}</dd>
-                <dt>Статус</dt><dd>{{ document.get_status_display }}</dd>
-                <dt>Версия</dt><dd>{% if current_version %}{{ current_version.full_label }} от {{ current_version.uploaded_at|date:'d.m.Y' }}{% else %}—{% endif %}</dd>
-                <dt>Введён</dt><dd>{{ document.effective_date|date:'d.m.Y'|default:'—' }}</dd>
-                <dt>Пересмотр</dt><dd>{% if document.review_date %}<span class="{% if document.review_date < today %}doc-due doc-due--overdue{% endif %}">{{ document.review_date|date:'d.m.Y' }}</span>{% else %}—{% endif %}</dd>
-                <dt>Владелец</dt><dd class="user-text">{{ document.owner_department.name|default:'—' }}</dd>
-                <dt>Ответственный</dt><dd>{% if document.responsible %}{{ document.responsible|person_name }}{% else %}—{% endif %}</dd>
-                <dt>Папка</dt><dd class="user-text"><a href="{{ parent_url }}">{{ document.folder.name }}</a></dd>
-                <dt>Файл</dt><dd class="user-text">{% if selected_version %}{{ selected_version.original_name }} · {{ selected_version.file_size|filesizeformat }}{% else %}—{% endif %}</dd>
-            </dl>
-            {% if can_edit %}<button class="doc-link-button" type="button" data-panel-open="doc-card-panel">Изменить карточку</button>{% endif %}
+            <summary class="doc-side__title">Согласование</summary>
+            {% if pending_version %}
+            <div class="doc-banner team-docs__approval" role="status">
+                <span>Версия {{ pending_version.full_label }} на согласовании{% if pending_version.comment %}: <span class="user-text">{{ pending_version.comment }}</span>{% endif %}.
+                    {% if not selected_version or selected_version.pk != pending_version.pk %}<a href="?version={{ pending_version.pk }}">Открыть её</a>{% endif %}</span>
+                {% if can_decide %}
+                <div class="doc-banner__actions">
+                    <form method="post" action="{% url 'documents:document_version_approve' document.pk pending_version.pk %}">
+                        {% csrf_token %}
+                        <button class="link-button link-button--success link-button--compact" type="submit">Согласовать</button>
+                    </form>
+                    <button class="link-button link-button--warning link-button--compact" type="button"
+                            data-confirm data-confirm-url="{% url 'documents:document_version_return' document.pk pending_version.pk %}"
+                            data-confirm-title="Вернуть версию"
+                            data-confirm-text="Версия {{ pending_version.full_label }} вернётся загрузившему. Остальные согласования этого круга будут отменены."
+                            data-confirm-label="Вернуть" data-confirm-variant="warning"
+                            data-confirm-comment="required" data-confirm-comment-label="Причина возврата"
+                            data-confirm-comment-error="Укажите причину возврата.">Вернуть</button>
+                </div>
+                {% endif %}
+            </div>
+            {% endif %}
+            {% if approval_rows %}
+            <ul class="doc-people">
+                {% for approval in approval_rows %}
+                <li class="doc-people__row">
+                    <span class="doc-people__name">{{ approval.user|person_name }}</span>
+                    <span class="doc-status doc-status--approval-{{ approval.status|lower }}">{{ approval.get_status_display }}</span>
+                    <span class="doc-people__date">{{ approval.decided_at|date:'d.m.Y'|default:'' }}</span>
+                    {% if approval.comment %}<p class="doc-people__note user-text">{{ approval.comment }}</p>{% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+            {% endif %}
         </details>
+        {% endif %}
 
         <details class="doc-side" open>
             <summary class="doc-side__title">Версии <span class="doc-block__count">{{ version_rows|length }}</span></summary>
@@ -206,7 +219,7 @@ that asks the same rule again.
                                 data-confirm-label="Сделать текущей">↺</button>
                         {% endif %}
                     </div>
-                    {% if row.version.comment %}<p class="doc-versions__comment user-text text-clamp-2" title="{{ row.version.comment }}">{{ row.version.comment }}</p>{% endif %}
+                    {% if row.version.comment %}<p class="doc-versions__comment user-text">{{ row.version.comment|linebreaksbr }}</p>{% endif %}
                     {% if row.version.approval_comment %}<p class="doc-versions__comment doc-versions__comment--returned user-text">Возврат: {{ row.version.approval_comment }}</p>{% endif %}
                     <span class="doc-versions__by">{% if row.version.uploaded_by %}{{ row.version.uploaded_by|person_name }}{% endif %}</span>
                 </li>
@@ -236,21 +249,21 @@ that asks the same rule again.
             {% endif %}
         </details>
 
-        {% if approval_rows %}
         <details class="doc-side" open>
-            <summary class="doc-side__title">Согласование</summary>
-            <ul class="doc-people">
-                {% for approval in approval_rows %}
-                <li class="doc-people__row">
-                    <span class="doc-people__name">{{ approval.user|person_name }}</span>
-                    <span class="doc-status doc-status--approval-{{ approval.status|lower }}">{{ approval.get_status_display }}</span>
-                    <span class="doc-people__date">{{ approval.decided_at|date:'d.m.Y'|default:'' }}</span>
-                    {% if approval.comment %}<p class="doc-people__note user-text">{{ approval.comment }}</p>{% endif %}
-                </li>
-                {% endfor %}
-            </ul>
+            <summary class="doc-side__title">Карточка</summary>
+            <dl class="doc-facts">
+                <dt>Обозначение</dt><dd>{{ document.designation|default:'—' }}</dd>
+                <dt>Статус</dt><dd>{{ document.get_status_display }}</dd>
+                <dt>Версия</dt><dd>{% if current_version %}{{ current_version.full_label }} от {{ current_version.uploaded_at|date:'d.m.Y' }}{% else %}—{% endif %}</dd>
+                <dt>Введён</dt><dd>{{ document.effective_date|date:'d.m.Y'|default:'—' }}</dd>
+                <dt>Пересмотр</dt><dd>{% if document.review_date %}<span class="{% if document.review_date < today %}doc-due doc-due--overdue{% endif %}">{{ document.review_date|date:'d.m.Y' }}</span>{% else %}—{% endif %}</dd>
+                <dt>Владелец</dt><dd class="user-text">{{ document.owner_department.name|default:'—' }}</dd>
+                <dt>Ответственный</dt><dd>{% if document.responsible %}{{ document.responsible|person_name }}{% else %}—{% endif %}</dd>
+                <dt>Папка</dt><dd class="user-text"><a href="{{ parent_url }}">{{ document.folder.name }}</a></dd>
+                <dt>Файл</dt><dd class="user-text">{% if selected_version %}{{ selected_version.original_name }} · {{ selected_version.file_size|filesizeformat }}{% else %}—{% endif %}</dd>
+            </dl>
+            {% if can_edit %}<button class="doc-link-button" type="button" data-panel-open="doc-card-panel">Изменить карточку</button>{% endif %}
         </details>
-        {% endif %}
 
         <details class="doc-side"{% if ack_rows %} open{% endif %}>
             <summary class="doc-side__title">Ознакомление

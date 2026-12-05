@@ -5,6 +5,7 @@
 
 {% block extra_head %}
 <link rel="stylesheet" href="{% static 'css/disposal.css' %}?v=20261021-125">
+<link rel="stylesheet" href="{% static 'css/audit_workspaces.css' %}?v=1">
 {% endblock %}
 
 {% block content_class %}page-container--fill{% endblock %}
@@ -20,13 +21,17 @@ right again, and `dispose_defects()` once more under its locks. «Утилизи
 opens the print form of the ticked МП; only its «Подтвердить утилизацию»
 writes.
 {% endcomment %}
+<div class="audit-workspace disposal-workspace">
 <div class="act-registry-toolbar">
     <nav class="act-registry-tabs" aria-label="Утилизация МП">
         <a class="act-registry-tabs__link{% if tab == 'pending' %} act-registry-tabs__link--active{% endif %}" href="?tab=pending">Ожидают утилизации <span class="tab-count">{{ tab_counts.pending }}</span></a>
         <a class="act-registry-tabs__link{% if tab == 'done' %} act-registry-tabs__link--active{% endif %}" href="?tab=done">Утилизировано <span class="tab-count">{{ tab_counts.done }}</span></a>
     </nav>
     {% if tab == 'pending' and can_dispose and defects %}
-        <button class="link-button link-button--danger" type="submit" form="disposal-form" data-disposal-submit>Утилизировать<span data-disposal-count></span></button>
+        <div class="audit-workspace__actions">
+            <span data-disposal-selection aria-live="polite" hidden></span>
+            <button class="link-button" type="submit" form="disposal-form" data-disposal-submit>Утилизировать<span data-disposal-count></span></button>
+        </div>
     {% endif %}
 </div>
 
@@ -38,13 +43,14 @@ writes.
         <section class="table-card act-table-card">
             <table class="data-table disposal-table">
                 <thead><tr>
-                    <th>Акт</th><th>Решение КО</th><th>Номенклатура</th><th>Заказ</th><th>ЗНП</th>
-                    <th>Партия</th><th>Тип МП</th><th>Вид дефекта</th><th>Кол-во, шт.</th>
                     {% if can_dispose %}<th class="disposal-table__check"><label title="Выбрать все"><input type="checkbox" data-disposal-all aria-label="Выбрать все"></label></th>{% endif %}
+                    <th>Акт</th><th>Решение КО</th><th class="disposal-table__product">Номенклатура</th><th>Заказ</th><th>ЗНП</th>
+                    <th>Партия</th><th>Тип МП</th><th class="disposal-table__defect">Вид дефекта</th><th>Кол-во, шт.</th>
                 </tr></thead>
                 <tbody>
                 {% for defect in defects %}
                     <tr>
+                        {% if can_dispose %}<td class="disposal-table__check"><input type="checkbox" name="defect" value="{{ defect.pk }}" data-disposal-item aria-label="Утилизировать: ЗНП {{ defect.znp_number|default:'—' }}"></td>{% endif %}
                         <td><a class="table-link" href="{% url 'acts:detail' defect.act_id %}">{{ defect.act.number|default:'Акт б/н' }}</a></td>
                         <td>{{ defect.ko_decision_at|date:'d.m.Y'|default:'—' }}</td>
                         <td class="user-text">{{ defect.act.nomenclature|default:'—' }}</td>
@@ -54,7 +60,6 @@ writes.
                         <td>{{ defect.get_mp_type_display|default:'—' }}</td>
                         <td class="user-text">{{ defect.defect_type|default:'—' }}</td>
                         <td>{{ defect.nonconforming_quantity|default_if_none:'—' }}</td>
-                        {% if can_dispose %}<td class="disposal-table__check"><input type="checkbox" name="defect" value="{{ defect.pk }}" data-disposal-item aria-label="Утилизировать: ЗНП {{ defect.znp_number|default:'—' }}"></td>{% endif %}
                     </tr>
                 {% endfor %}
                 </tbody>
@@ -67,9 +72,9 @@ writes.
 {% else %}
     {% if items %}
     <section class="table-card act-table-card">
-        <table class="data-table disposal-table">
+        <table class="data-table disposal-table disposal-table--history">
             <thead><tr>
-                <th>Акт утилизации</th><th>Дата</th><th>Утилизировал</th><th>Акт</th><th>Номенклатура</th>
+                <th>Акт утилизации</th><th>Дата</th><th>Утилизировал</th><th>Акт</th><th class="disposal-table__product">Номенклатура</th>
                 <th>Заказ</th><th>ЗНП</th><th>Партия</th><th>Тип МП</th><th>Кол-во, шт.</th>
             </tr></thead>
             <tbody>
@@ -95,8 +100,9 @@ writes.
     {% endif %}
 {% endif %}
 </div>
+</div>
 {% endblock %}
 
 {% block scripts %}
-<script src="{% static 'js/disposal.js' %}?v=20261017-1" defer></script>
+<script src="{% static 'js/disposal.js' %}?v=20261205-1" defer></script>
 {% endblock %}

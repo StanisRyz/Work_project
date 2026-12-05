@@ -41,7 +41,7 @@ the route.
                 {% elif card.task.status.code == 'COMPLETED' %}<span class="status-badge status-badge--completed">Выполнена</span>
                 {% else %}<span class="status-badge status-badge--in_progress">В работе</span>{% endif %}
             </p>
-            <h2 class="board-drawer__title user-text text-clamp-2" title="{{ card.card.title }}">{{ card.card.title }}</h2>
+            <h2 class="board-drawer__title user-text" title="{{ card.card.title }}">{{ card.card.title }}</h2>
         {% endif %}
     </div>
     <div class="board-drawer__actions">
@@ -112,6 +112,11 @@ the route.
                     data-confirm-comment-label="Причина возврата"
                     data-confirm-comment-name="reopen_reason"
                     data-confirm-url="{% url 'boards:card_reopen' board.pk card.card.pk %}{{ filter_suffix }}">Вернуть в работу</button>
+        {% endif %}
+        {% if panel == 'view' %}
+            {% if can_edit_card or card.can_cancel or card.can_pin %}
+                <a class="link-button link-button--secondary link-button--compact board-drawer__tools-jump" href="#board-card-tools">Действия с карточкой</a>
+            {% endif %}
         {% endif %}
         <a class="board-drawer__close" href="{{ close_url }}" data-board-drawer-close aria-label="Закрыть карточку" title="Закрыть (Esc)">×</a>
     </div>

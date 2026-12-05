@@ -5,7 +5,8 @@
 {% block title %}{{ source.label }} · СМК{% endblock %}
 
 {% block extra_head %}
-<link rel="stylesheet" href="{% static 'css/smk.css' %}?v=20261021-125">
+<link rel="stylesheet" href="{% static 'css/smk.css' %}?v=20261021-126">
+<link rel="stylesheet" href="{% static 'css/audit_workspaces.css' %}?v=1">
 {% endblock %}
 
 {% block content %}
@@ -20,7 +21,7 @@ fact, one place on the page.
 All three tabs come from one `get_source_detail()` read, so they cannot
 describe different work.
 {% endcomment %}
-<div class="act-page smk-page">
+<div class="act-page smk-page audit-workspace">
 <section class="act-head">
     <div class="act-detail-heading">
         <a class="act-back-link" href="{% url 'smk:list' %}" aria-label="К списку записей СМК" title="К списку записей СМК"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg></a>
@@ -78,6 +79,12 @@ describe different work.
             <div><dt>Внесена</dt><dd>{{ source.created_at|date:'d.m.Y H:i' }}</dd></div>
             <div><dt>Задачи</dt><dd>{% if progress.total %}<span class="smk-progress"><span class="smk-progress__label">{{ progress.done }} из {{ progress.total }} выполнено</span><span class="smk-progress__bar" aria-hidden="true"><span style="width: {% widthratio progress.done progress.total 100 %}%"></span></span></span>{% else %}—{% endif %}</dd></div>
         </dl>
+        {% if source.archived_at %}
+            <dl class="act-side__facts">
+                <div><dt>В архиве с</dt><dd>{{ source.archived_at|date:'d.m.Y H:i' }}</dd></div>
+                <div><dt>Архивировал</dt><dd>{% if source.archived_by %}{{ source.archived_by|person_name }}{% else %}—{% endif %}</dd></div>
+            </dl>
+        {% endif %}
     </section>
 </aside>
 
@@ -93,6 +100,10 @@ describe different work.
 {% elif detail_tab == 'history' %}
     {% include 'smk/includes/history_content.html' %}
 {% else %}
+    <nav class="audit-workspace__jumps" aria-label="Содержание акта аудита">
+        <a href="#audit-findings">Несоответствия</a>
+        <a href="#audit-actions">Мероприятия</a>
+    </nav>
     {% include 'smk/includes/audit_content.html' %}
 {% endif %}
 </div>

@@ -5,36 +5,37 @@
 
 {% block extra_head %}
 <link rel="stylesheet" href="{% static 'css/protocols.css' %}?v=20261021-125">
+<link rel="stylesheet" href="{% static 'css/audit_workspaces.css' %}?v=1">
+<link rel="stylesheet" href="{% static 'css/protocol_workspace.css' %}?v=1">
 {% endblock %}
 
 {% block content %}
-<div class="protocol-create-page">
-    <header class="protocol-page-header">
-        <a class="act-back-link" href="{% url 'protocols:list' %}" aria-label="К списку протоколов">←</a>
-        <div>
-            <h1>Создание протокола</h1>
-            <p>Выберите тип протокола — номер присваивается автоматически внутри выбранного типа.</p>
-        </div>
-    </header>
+<div class="audit-workspace protocol-workspace protocol-choice">
+    {% url 'protocols:list' as back_url %}
+    {% include 'includes/audit_workspace_heading.html' with heading='Создание протокола' back_label='К списку протоколов' %}
+    <section class="audit-workspace__surface" aria-labelledby="protocol-type-title">
+        <h2 id="protocol-type-title">Тип протокола</h2>
+        <p>Номер присваивается внутри выбранного типа. Автор автоматически добавляется в участники.</p>
 
-    {% if error %}<p class="field-error">{{ error }}</p>{% endif %}
+        {% if error %}<p class="field-error">{{ error }}</p>{% endif %}
 
-    {% comment %}
-    The types come from the active `ProtocolType` rows in `display_order`: no
-    kind of protocol is written into this template.
-    {% endcomment %}
-    {% if protocol_types %}
-        <form class="protocol-type-grid" method="post">
-            {% csrf_token %}
-            {% for protocol_type in protocol_types %}
-                <button class="protocol-type-card" type="submit" name="protocol_type" value="{{ protocol_type.pk }}">
-                    <strong>{{ protocol_type.name }}</strong>
-                    <span>Создать протокол этого типа</span>
-                </button>
-            {% endfor %}
-        </form>
-    {% else %}
-        {% include 'acts/includes/empty_state.html' with title='Типы протоколов не настроены' message='Обратитесь к администратору: активных типов протоколов нет.' %}
-    {% endif %}
+        {% comment %}
+        The types come from the active `ProtocolType` rows in `display_order`: no
+        kind of protocol is written into this template.
+        {% endcomment %}
+        {% if protocol_types %}
+            <form class="protocol-type-grid" method="post">
+                {% csrf_token %}
+                {% for protocol_type in protocol_types %}
+                    <button class="protocol-type-card" type="submit" name="protocol_type" value="{{ protocol_type.pk }}">
+                        <strong>{{ protocol_type.name }}</strong>
+                        <span>Создать черновик</span>
+                    </button>
+                {% endfor %}
+            </form>
+        {% else %}
+            {% include 'acts/includes/empty_state.html' with title='Типы протоколов не настроены' message='Обратитесь к администратору: активных типов протоколов нет.' %}
+        {% endif %}
+    </section>
 </div>
 {% endblock %}

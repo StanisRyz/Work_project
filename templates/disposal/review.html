@@ -1,0 +1,83 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Акт о списании брака (проект) · Утилизация МП{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="{% static 'css/disposal.css' %}?v=20261021-125">
+<link rel="stylesheet" href="{% static 'css/audit_workspaces.css' %}?v=1">
+{% endblock %}
+
+{% block content %}
+<div class="audit-workspace disposal-workspace">
+    {% include 'includes/audit_workspace_heading.html' with heading='Акт о списании брака' heading_meta=form_code back_label='К очереди утилизации' %}
+    <form class="audit-workspace__split" method="post" action="{% url 'disposal:confirm' %}">
+        {% csrf_token %}
+        {% for pk in defect_ids %}<input type="hidden" name="defect" value="{{ pk }}">{% endfor %}
+        <div class="audit-workspace__main">
+            {% if error %}<p class="disposal-form__error" role="alert">{{ error }}</p>{% endif %}
+            <section class="audit-workspace__surface" aria-labelledby="disposal-commission-title">
+                <header class="audit-workspace__section-head">
+                    <h2 id="disposal-commission-title">Комиссия в составе</h2>
+                </header>
+                <div class="disposal-commission-picker" data-employee-picker>
+                    <div class="disposal-commission-picker__list" data-employee-picker-list>
+                        {% for row in member_rows %}{% include 'disposal/includes/member_row.html' %}{% endfor %}
+                    </div>
+                    <template data-employee-picker-template>
+                        {% include 'disposal/includes/member_row.html' with row=empty_member_row %}
+                    </template>
+                    <button class="link-button link-button--secondary link-button--compact" type="submit"
+                            name="add_member_row" value="1" formnovalidate data-employee-picker-add>+ Добавить члена комиссии</button>
+                    <p class="disposal-form__hint">Выберите хотя бы одного сотрудника, который подпишет акт после печати.</p>
+                </div>
+            </section>
+            <section class="table-card disposal-review-card" aria-label="Позиции проекта акта">
+                <table class="data-table disposal-review-table">
+                    <colgroup>
+                        <col class="disposal-review-table__number">
+                        <col class="disposal-review-table__act">
+                        <col class="disposal-review-table__date">
+                        <col class="disposal-review-table__product">
+                        <col class="disposal-review-table__quantity">
+                        <col class="disposal-review-table__note">
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            <th scope="col">№</th>
+                            <th scope="col">Акт о несоответствии</th>
+                            <th scope="col">Дата составления акта</th>
+                            <th scope="col">Наименование детали</th>
+                            <th scope="col">Кол-во, шт.</th>
+                            <th scope="col">Примечание</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in rows %}
+                            <tr>
+                                <td>{{ forloop.counter }}</td>
+                                <td><a class="table-link" href="{% url 'acts:detail' row.act_id %}">{{ row.act_number|default:'Акт б/н' }}</a></td>
+                                <td>{{ row.act_date|date:'d.m.Y' }}</td>
+                                <td class="user-text">{{ row.nomenclature|default:'—' }}</td>
+                                <td>{{ row.quantity|default_if_none:'—' }}</td>
+                                <td class="user-text">{{ row.note|default:'—' }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </section>
+        </div>
+        <aside class="audit-workspace__side audit-workspace__surface" aria-labelledby="disposal-review-title">
+            <h2 id="disposal-review-title">Подтверждение утилизации</h2>
+            <dl>
+                <dt>Дата</dt><dd>{{ disposed_at|date:'d.m.Y' }}</dd>
+                <dt>Позиций</dt><dd>{{ rows|length }}</dd>
+            </dl>
+            <div class="audit-workspace__actions">
+                <button class="link-button" type="submit" name="confirmed" value="1">Подтвердить утилизацию</button>
+                <a class="link-button link-button--secondary" href="{{ back_url }}">Отмена</a>
+            </div>
+        </aside>
+    </form>
+</div>
+{% endblock %}

@@ -6,133 +6,124 @@
 {% block extra_head %}
 {# The editor reuses the protocol editor's row styling; `smk.css` adds only what is СМК's own. #}
 <link rel="stylesheet" href="{% static 'css/protocols.css' %}?v=20261021-125">
-<link rel="stylesheet" href="{% static 'css/smk.css' %}?v=20261021-125">
+<link rel="stylesheet" href="{% static 'css/smk.css' %}?v=20261021-126">
+<link rel="stylesheet" href="{% static 'css/audit_workspaces.css' %}?v=1">
 {% endblock %}
 
 {% block content %}
-{% comment %}
-The whole СМК record in one form, stored by one explicit submission. There is
-no draft stage: the record, its findings, its measures and the real tasks are
-written together by `smk.services.create_smk_source()` or not at all.
+<div class="audit-workspace">
+    {% include 'includes/audit_workspace_heading.html' with heading=page_title %}
 
-The same page serves the correction of a live record — `editing` is what tells
-them apart. It posts the identical structure to `smk:edit`, where
-`update_smk_source()` reissues the tasks of the мероприятия that changed and
-leaves the rest alone; the confirmation dialog says so, because that is the
-consequence a person has to agree to and it is not one the creation step has.
-
-Each block is a `<details>` section with a `[data-row-list]`, a `<template>`
-prototype and a `TOTAL_FORMS` counter — the same shape the protocol editor
-uses, so `smk_form.js` only clones, removes and renumbers rows. Every rule is
-re-checked on the server.
-{% endcomment %}
-<div class="protocol-create-page">
-    <header class="protocol-page-header">
-        <a class="act-back-link" href="{{ back_url }}" aria-label="{{ back_label }}">←</a>
-        <div>
-            <h1>{{ page_title }}</h1>
-            <p>{{ page_lead }}</p>
-        </div>
-    </header>
-
-    <form class="protocol-editor" method="post" action="{{ form_action }}" data-smk-form data-unsaved-guard{% if form.is_bound %}="dirty"{% endif %} data-draft-key="{{ user.pk }}:smk:{% if editing %}{{ source.pk }}:edit{% else %}new{% endif %}"{% if editing %} data-draft-base="{{ source.updated_at|date:'U' }}"{% endif %}>
+    <form class="protocol-editor audit-workspace__split smk-editor" method="post" action="{{ form_action }}" data-smk-form data-unsaved-guard{% if form.is_bound %}="dirty"{% endif %} data-draft-key="{{ user.pk }}:smk:{% if editing %}{{ source.pk }}:edit{% else %}new{% endif %}"{% if editing %} data-draft-base="{{ source.updated_at|date:'U' }}"{% endif %}>
         {% csrf_token %}
 
-        {% for error in form.non_field_errors %}<p class="field-error protocol-editor__error">{{ error }}</p>{% endfor %}
+        <div class="audit-workspace__main">
+            <nav class="audit-workspace__jumps" aria-label="Разделы формы СМК">
+                <a href="#smk-audit">Аудит</a>
+                <a href="#smk-findings">Несоответствия</a>
+                <a href="#smk-measures">Мероприятия</a>
+            </nav>
+            {% for error in form.non_field_errors %}<p class="field-error protocol-editor__error" role="alert">{{ error }}</p>{% endfor %}
 
-        <details class="protocol-section" open>
-            <summary class="protocol-section__summary">
-                <span class="protocol-section__title">Источник</span>
-                <span class="protocol-section__chevron" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/></svg></span>
-            </summary>
-            <div class="protocol-section__body">
-                {% comment %}
-                The audit's own type, the подразделение it looked at and its
-                own date, side by side. «Дата аудита» is not the creation
-                timestamp — a record is often written up days after the audit.
+            <section class="protocol-section audit-workspace__surface" id="smk-audit" tabindex="-1" aria-labelledby="smk-audit-title">
+                <header class="audit-workspace__section-head">
+                    <h2 id="smk-audit-title">Аудит</h2>
+                </header>
+                <div class="protocol-section__body">
+                    {% comment %}
+                    The audit's own type, the подразделение it looked at and its
+                    own date, side by side. «Дата аудита» is not the creation
+                    timestamp — a record is often written up days after the audit.
 
-                «Отделение» restricts nothing: a мероприятие may still be
-                written on anybody. It is the audit's subject, and it is what
-                the registry is read and sorted by.
-                {% endcomment %}
-                <div class="smk-source-fields">
-                    <label>
-                        <span>Тип аудита</span>
-                        <select name="origin" required>
-                            <option value="">Выберите источник</option>
-                            {% for value, label in form.origin_choices %}
-                                <option value="{{ value }}"{% if form.origin == value %} selected{% endif %}>{{ label }}</option>
-                            {% endfor %}
-                        </select>
-                        {% if form.origin_error %}<span class="field-error">{{ form.origin_error }}</span>{% endif %}
-                    </label>
-                    <label>
-                        <span>Отделение</span>
-                        <select name="department" required>
-                            <option value="">Выберите отделение</option>
-                            {% for department in departments %}
-                                <option value="{{ department.pk }}"{% if form.department == department.pk|stringformat:'s' %} selected{% endif %}>{{ department.name }}</option>
-                            {% endfor %}
-                        </select>
-                        {% if form.department_error %}<span class="field-error">{{ form.department_error }}</span>{% endif %}
-                    </label>
-                    <label>
-                        <span>Дата аудита</span>
-                        <input type="date" name="audit_date" value="{{ form.audit_date }}" required>
-                        {% if form.audit_date_error %}<span class="field-error">{{ form.audit_date_error }}</span>{% endif %}
-                    </label>
+                    «Отделение» restricts nothing: a мероприятие may still be
+                    written on anybody. It is the audit's subject, and it is what
+                    the registry is read and sorted by.
+                    {% endcomment %}
+                    <div class="smk-source-fields">
+                        <label>
+                            <span>Тип аудита</span>
+                            <select name="origin" required>
+                                <option value="">Выберите источник</option>
+                                {% for value, label in form.origin_choices %}
+                                    <option value="{{ value }}"{% if form.origin == value %} selected{% endif %}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                            {% if form.origin_error %}<span class="field-error">{{ form.origin_error }}</span>{% endif %}
+                        </label>
+                        <label>
+                            <span>Отделение</span>
+                            <select name="department" required>
+                                <option value="">Выберите отделение</option>
+                                {% for department in departments %}
+                                    <option value="{{ department.pk }}"{% if form.department == department.pk|stringformat:'s' %} selected{% endif %}>{{ department.name }}</option>
+                                {% endfor %}
+                            </select>
+                            {% if form.department_error %}<span class="field-error">{{ form.department_error }}</span>{% endif %}
+                        </label>
+                        <label>
+                            <span>Дата аудита</span>
+                            <input type="date" name="audit_date" value="{{ form.audit_date }}" required>
+                            {% if form.audit_date_error %}<span class="field-error">{{ form.audit_date_error }}</span>{% endif %}
+                        </label>
+                    </div>
                 </div>
-            </div>
-        </details>
+            </section>
 
-        <details class="protocol-section" data-block="nonconformities" open>
-            <summary class="protocol-section__summary">
-                <span class="protocol-section__title">Выявленные несоответствия</span>
-                <span class="protocol-section__count" data-section-count>{{ form.non_conformity_rows|length }}</span>
-                <button class="link-button link-button--secondary link-button--compact protocol-section__add" type="button" data-add-row>+ Несоответствие</button>
-                <span class="protocol-section__chevron" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/></svg></span>
-            </summary>
-            <div class="protocol-section__body">
-                <input type="hidden" name="nonconformities-TOTAL_FORMS" value="{{ form.non_conformity_rows|length }}" data-total>
-                <div class="protocol-lines protocol-lines--numbered" data-row-list>
-                    {% for row in form.non_conformity_rows %}
-                        {% include 'smk/includes/nonconformity_row.html' %}
-                    {% endfor %}
+            <section class="protocol-section audit-workspace__surface" id="smk-findings" tabindex="-1" aria-labelledby="smk-findings-title" data-block="nonconformities">
+                <header class="audit-workspace__section-head">
+                    <h2 id="smk-findings-title">Выявленные несоответствия</h2>
+                    <span class="protocol-section__count" data-section-count>{{ form.non_conformity_rows|length }}</span>
+                    <button class="link-button link-button--secondary link-button--compact protocol-section__add" type="button" data-add-row>+ Несоответствие</button>
+                </header>
+                <div class="protocol-section__body">
+                    <input type="hidden" name="nonconformities-TOTAL_FORMS" value="{{ form.non_conformity_rows|length }}" data-total>
+                    <div class="protocol-lines protocol-lines--numbered" data-row-list>
+                        {% for row in form.non_conformity_rows %}
+                            {% include 'smk/includes/nonconformity_row.html' %}
+                        {% endfor %}
+                    </div>
+                    <template data-row-template>
+                        {% include 'smk/includes/nonconformity_row.html' with row=empty_row %}
+                    </template>
                 </div>
-                <template data-row-template>
-                    {% include 'smk/includes/nonconformity_row.html' with row=empty_row %}
-                </template>
-            </div>
-        </details>
+            </section>
 
-        <details class="protocol-section" data-block="actions" open>
-            <summary class="protocol-section__summary">
-                <span class="protocol-section__title">Корректирующие мероприятия</span>
-                <span class="protocol-section__count" data-section-count>{{ form.action_rows|length }}</span>
-                <button class="link-button link-button--secondary link-button--compact protocol-section__add" type="button" data-add-row>+ Мероприятие</button>
-                <span class="protocol-section__chevron" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/></svg></span>
-            </summary>
-            <div class="protocol-section__body">
-                <p class="protocol-section__hint">Каждое мероприятие создаёт задачу в разделе «Задачи»: одну общую на всех исполнителей или, если включить «Разбить задачу по исполнителям», отдельную задачу каждому. Любая задача по СМК закрывается только с вложением — подтверждающий файл обязателен.</p>
-                <input type="hidden" name="actions-TOTAL_FORMS" value="{{ form.action_rows|length }}" data-total>
-                <div class="protocol-lines protocol-lines--numbered" data-row-list>
-                    {% for row in form.action_rows %}
-                        {% include 'smk/includes/action_row.html' %}
-                    {% endfor %}
+            <section class="protocol-section audit-workspace__surface" id="smk-measures" tabindex="-1" aria-labelledby="smk-measures-title" data-block="actions">
+                <header class="audit-workspace__section-head">
+                    <h2 id="smk-measures-title">Корректирующие мероприятия</h2>
+                    <span class="protocol-section__count" data-section-count>{{ form.action_rows|length }}</span>
+                    <button class="link-button link-button--secondary link-button--compact protocol-section__add" type="button" data-add-row>+ Мероприятие</button>
+                </header>
+                <div class="protocol-section__body">
+                    <input type="hidden" name="actions-TOTAL_FORMS" value="{{ form.action_rows|length }}" data-total>
+                    <div class="protocol-lines protocol-lines--numbered" data-row-list>
+                        {% for row in form.action_rows %}
+                            {% include 'smk/includes/action_row.html' %}
+                        {% endfor %}
+                    </div>
+                    <template data-row-template>
+                        {% include 'smk/includes/action_row.html' with row=empty_action_row %}
+                    </template>
+                    <template data-assignee-template>
+                        {% include 'smk/includes/assignee_row.html' with assignee=empty_assignee action_index=0 %}
+                    </template>
                 </div>
-                <template data-row-template>
-                    {% include 'smk/includes/action_row.html' with row=empty_action_row %}
-                </template>
-                <template data-assignee-template>
-                    {% include 'smk/includes/assignee_row.html' with assignee=empty_assignee action_index=0 %}
-                </template>
-            </div>
-        </details>
+            </section>
 
-        <div class="protocol-editor__actions">
-            <a class="link-button link-button--secondary" href="{{ back_url }}">{{ back_label }}</a>
-            <button class="link-button" type="submit">{{ submit_label }}</button>
         </div>
+
+        <aside class="audit-workspace__side audit-workspace__surface" aria-labelledby="smk-submit-title">
+            <h2 id="smk-submit-title">{% if editing %}Сохранение записи{% else %}Создание задач{% endif %}</h2>
+            {% if editing %}
+                <p>Задачи будут переназначены только по изменённым мероприятиям.</p>
+            {% else %}
+                <p>По мероприятиям будут назначены задачи. Для выполнения каждой задачи СМК требуется вложение.</p>
+            {% endif %}
+            <div class="audit-workspace__actions">
+                <button class="link-button" type="submit">{{ submit_label }}</button>
+                <a class="link-button link-button--secondary" href="{{ back_url }}">Отмена</a>
+            </div>
+        </aside>
 
         {% comment %}
         СМК's own dialog rather than the shared `includes/confirm_modal.html`:
@@ -159,7 +150,7 @@ re-checked on the server.
                     <p>Проверьте данные — изменения будут применены сразу после подтверждения.</p>
                     <ul class="smk-confirm-warning">
                         <li>Мероприятия <strong>без изменений</strong> сохранят свои задачи — их исполнители не получат повторных уведомлений.</li>
-                        <li>По изменённым и удалённым мероприятиям текущие задачи будут <strong>отменены</strong> и останутся в архиве задач.</li>
+                        <li>Открытые задачи изменённых и удалённых мероприятий будут <strong>отменены</strong>. Выполненные задачи сохранят свой статус.</li>
                         <li>По изменённым и добавленным мероприятиям будут созданы <strong>новые задачи</strong>, а их исполнители получат уведомления.</li>
                     </ul>
                 {% else %}
@@ -195,5 +186,5 @@ re-checked on the server.
 {% endblock %}
 
 {% block scripts %}
-<script src="{% static 'js/smk_form.js' %}?v=20261006-1" defer></script>
+<script src="{% static 'js/smk_form.js' %}?v=20261205-1" defer></script>
 {% endblock %}
