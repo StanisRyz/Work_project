@@ -31,7 +31,7 @@ def _pk_of(value):
     return getattr(value, 'pk', value if isinstance(value, int) else None)
 
 
-def replace_task_assignees(task, users, *, actor=None):
+def replace_task_assignees(task, users, *, actor=None, notify_removed=False):
     """Set a saved task's assignees to exactly `users`, atomically.
 
     The single place assignments may change. There is no UI for editing a
@@ -80,7 +80,7 @@ def replace_task_assignees(task, users, *, actor=None):
         # Explicit, never a signal: `updated_at` is `auto_now=True`, which
         # Django only applies to fields listed in `update_fields`.
         task.save(update_fields=['updated_at'])
-        emit_task_updated(task, changed_fields=('assignees',))
+        emit_task_updated(task, changed_fields=('assignees',), affected_user_ids=removed if notify_removed else ())
     # Counts only: who was added or removed is in the task's own records, and
     # a log file is not the place for a list of employees.
     log_event(
@@ -1101,6 +1101,7 @@ SUBSTITUTABLE_WORKFLOW_STAGES = {
 }
 
 
+@transaction.atomic
 def add_substitute_to_open_act_workflow_tasks(user, role, *, actor=None):
     """Put a substitute on the act-stage entries their lent role already has.
 
@@ -1113,6 +1114,10 @@ def add_substitute_to_open_act_workflow_tasks(user, role, *, actor=None):
     a substitution lends a role, not somebody's tasks. Returns how many tasks
     gained the user.
     """
+    from acts.routing import load_routing
+
+    if load_routing(shared=True) is not None:
+        return 0
     stages = SUBSTITUTABLE_WORKFLOW_STAGES.get(role, ())
     if not stages:
         return 0

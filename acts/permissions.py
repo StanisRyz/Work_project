@@ -4,7 +4,7 @@ from django.db.models import F, Q
 from accounts.models import UserProfile
 from accounts.roles import get_user_roles, has_any_role, has_role, role_holders_q
 
-from . import workshops
+from . import routing, workshops
 from .models import Act, ActDefect
 
 
@@ -94,18 +94,18 @@ def decidable_defects(act, user):
     """The user's decisions at the current КО or combined ТО stage, in order."""
     if workshops.uses_combined_to(act):
         return list(act.defects.all()) if can_apply_to_analysis(act, user) else []
-    if _status_code(act) != 'KO_REVIEW' or not (is_ko(user) or has_full_act_access(user)):
+    if not can_apply_ko_decision(act, user):
         return []
+    policy = routing.routing_for_act(act)
+    if policy is not None:
+        scopes = policy.scopes_for(user)
+        return [defect for defect in act.defects.all() if routing.ko_scope(defect) in scopes]
     return [defect for defect in act.defects.all() if can_decide_defect(defect, user)]
 
 
 def is_decided_this_round(defect, act):
     """A decision counts only if it was made in the act's current КО round."""
-    return bool(
-        act.ko_round
-        and defect.ko_round == act.ko_round
-        and defect.ko_decision
-    )
+    return routing.resolved_this_round(defect, act)
 
 
 def pending_ko_roles(act):
@@ -286,13 +286,16 @@ def can_view_act(act, user):
         return False
     if condition == Q():
         return True
-    return _has_to_share(act, user)
+    return Act.objects.filter(condition, pk=act.pk).exists()
 
 
 def can_contribute_to_act(act, user):
     """Return whether the act belongs to the user's current working scope."""
     if _status_code(act) == 'ARCHIVED':
         return False
+    named = _may_work_named_stage(act, user)
+    if named is not None:
+        return named
     if has_full_act_access(user):
         return True
     status = _status_code(act)
@@ -317,20 +320,26 @@ def can_contribute_to_act(act, user):
     return False
 
 
+def _may_work_named_stage(act, user):
+    """None leaves the original rule in force outside the named stages."""
+    if _status_code(act) not in routing.ROUTED_STATUSES:
+        return None
+    policy = routing.routing_for_act(act)
+    stage = routing.current_stage(act) if policy is not None else None
+    return policy.can_work(act, stage, user) if stage is not None else None
+
+
 def can_send_to_ko(act, user):
     if _status_code(act) != 'CREATED_OTK':
         return False
-    if has_full_act_access(user):
-        return True
-    return can_work_on_created_otk_act(act, user)
+    named = _may_work_named_stage(act, user)
+    if named is not None:
+        return named
+    return has_full_act_access(user) or can_work_on_created_otk_act(act, user)
 
 
 def can_edit_act(act, user):
-    if _status_code(act) != 'CREATED_OTK':
-        return False
-    if has_full_act_access(user):
-        return True
-    return can_work_on_created_otk_act(act, user)
+    return can_send_to_ko(act, user)
 
 
 def _has_ko_share(act, user):
@@ -351,8 +360,11 @@ def can_apply_ko_decision(act, user):
     (`decidable_defects()`), and the act moves on to ТО once every defect has
     this round's decision.
     """
-    if workshops.uses_combined_to(act) or _status_code(act) != 'KO_REVIEW':
+    if _status_code(act) != 'KO_REVIEW' or workshops.uses_combined_to(act):
         return False
+    named = _may_work_named_stage(act, user)
+    if named is not None:
+        return named
     if has_full_act_access(user):
         return True
     return is_ko(user) and _has_ko_share(act, user)
@@ -365,9 +377,12 @@ def can_return_to_otk(act, user):
 
 
 def can_apply_to_analysis(act, user):
-    return _status_code(act) == 'TO_ANALYSIS' and (
-        has_full_act_access(user) or (is_to(user) and _has_to_share(act, user))
-    )
+    if _status_code(act) != 'TO_ANALYSIS':
+        return False
+    named = _may_work_named_stage(act, user)
+    if named is not None:
+        return named
+    return has_full_act_access(user) or (is_to(user) and _has_to_share(act, user))
 
 
 def can_return_to_ko(act, user):
@@ -377,14 +392,14 @@ def can_return_to_ko(act, user):
 def can_review_otk(act, user):
     """Final ОТК review — «Вернуть в ТО» and «Утвердить».
 
-    Any active ОТК employee, not only the act's author: the act is back with
-    the department, and the person who created it may be away. Manager and
-    administrator access is unchanged, and `can_return_to_to()` /
-    `can_approve_act()` are this same rule so the backend and the UI cannot
-    disagree.
+    In named mode the configured final-review team has both actions. In
+    role mode any active ОТК employee or administrator/manager may do them.
     """
     if _status_code(act) != 'OTK_REVIEW':
         return False
+    named = _may_work_named_stage(act, user)
+    if named is not None:
+        return named
     return has_full_act_access(user) or is_otk(user)
 
 
@@ -433,44 +448,43 @@ def get_visible_acts_queryset(user):
         'priority',
         'status',
     )
+    enabled = routing.enabled_filter()
+    named = routing.work_filter(user)
+    initial = Q(status__code='CREATED_OTK')
     if has_full_act_access(user):
-        return queryset
-    # One condition per role held today, OR-ed: a substitute works both queues.
-    condition = Q(pk__in=[])
+        # Preserve their original queue before activation. In named mode
+        # their broader reading access is exposed by the all/archive scopes.
+        named |= (initial & ~routing.returned_otk_q()) | Q(status__code='ACTIONS_ASSIGNED')
+        return queryset.filter(~enabled | (enabled & named))
+
+    by_role = Q(pk__in=[])
     if is_otk(user):
-        # Own acts still waiting to be sent to КО — plus any `CREATED_OTK` act
-        # whose author is no longer an eligible ОТК employee, which nobody
-        # else could otherwise pick up — plus every act the route brought back
-        # for the final review, a queue that belongs to the department.
         eligible_authors = Act.objects.filter(_eligible_otk_creator_filter()).values('pk')
-        condition |= (
-            Q(status__code='CREATED_OTK')
-            & (Q(created_by=user) | ~Q(pk__in=eligible_authors))
-        ) | Q(status__code='OTK_REVIEW')
+        available_draft = initial & (Q(created_by=user) | ~Q(pk__in=eligible_authors))
+        by_role |= available_draft | Q(status__code='OTK_REVIEW')
+        named |= available_draft & ~routing.returned_otk_q()
     if is_ko(user):
         allowed = ko_workshops(user)
         if allowed is None:
-            condition |= Q(status__code='KO_REVIEW')
+            by_role |= Q(status__code='KO_REVIEW')
         else:
-            # Acts with a defect of the user's workshop — or one recorded
-            # without a workshop — still waiting for this round's decision.
-            # Once their share is decided the act leaves their queue, though
-            # they may still open it and correct their own decisions.
             waiting = (
                 ActDefect.objects.filter(Q(workshop__in=allowed) | Q(workshop=''))
                 .exclude(ko_round=F('act__ko_round'), ko_decision__gt='')
                 .values('act_id')
             )
-            condition |= Q(status__code='KO_REVIEW', pk__in=waiting)
+            by_role |= Q(status__code='KO_REVIEW', pk__in=waiting)
     if is_to(user):
-        to_condition = Q(status__code='TO_ANALYSIS') | Q(
-            status__code='ACTIONS_ASSIGNED', to_analysis_by=user,
-        )
+        old_analysis = Q(status__code='TO_ANALYSIS')
+        legacy_close = Q(status__code='ACTIONS_ASSIGNED', to_analysis_by=user)
         allowed = to_workshops(user)
         if allowed is not None:
-            to_condition &= Q(pk__in=ActDefect.objects.filter(workshop__in=allowed).values('act_id'))
-        condition |= to_condition
-    return queryset.filter(condition)
+            in_workshop = Q(pk__in=ActDefect.objects.filter(workshop__in=allowed).values('act_id'))
+            old_analysis &= in_workshop
+            legacy_close &= in_workshop
+        by_role |= old_analysis | legacy_close
+        named |= legacy_close
+    return queryset.filter((enabled & named) | (~enabled & by_role))
 
 
 def get_archived_acts_queryset(user):
@@ -487,9 +501,10 @@ def get_visible_acts_filter(user):
         # and endpoint. A second, non-technological role keeps its own existing
         # read access (substitutions add rights, never take them away).
         if roles and roles <= set(WORKSHOP_TO_ROLES.values()) and not has_full_act_access(user):
-            return Q(pk__in=ActDefect.objects.filter(
+            condition = Q(pk__in=ActDefect.objects.filter(
                 workshop__in=to_workshops(user),
             ).values('act_id'))
+            return condition | (routing.enabled_filter() & routing.work_filter(user))
         return Q()
     return None
 

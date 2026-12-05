@@ -1,4 +1,7 @@
 from django.contrib import admin
+from django.contrib.auth.admin import UserAdmin
+from django.contrib.auth.forms import UserChangeForm
+from django.contrib.auth.models import User
 from django.db import transaction
 from django.utils import timezone
 
@@ -15,6 +18,24 @@ class DepartmentAdmin(admin.ModelAdmin):
     list_filter = ('is_active',)
 
 
+class StageAssigneeAccountForm(UserChangeForm):
+    def clean_is_active(self):
+        active = self.cleaned_data['is_active']
+        if self.instance.pk and self.instance.is_active and not active:
+            from acts.routing_admin import ensure_profile_can_leave
+
+            ensure_profile_can_leave(user_id=self.instance.pk)
+        return active
+
+
+admin.site.unregister(User)
+
+
+@admin.register(User)
+class StageAssigneeUserAdmin(UserAdmin):
+    form = StageAssigneeAccountForm
+
+
 class UserProfileAdminForm(forms.ModelForm):
     """The profile form, without the retired roles for a new assignment.
 
@@ -27,6 +48,22 @@ class UserProfileAdminForm(forms.ModelForm):
     class Meta:
         model = UserProfile
         fields = '__all__'
+
+    def clean_is_active(self):
+        active = self.cleaned_data['is_active']
+        if self.instance.pk and self.instance.is_active and not active:
+            from acts.routing_admin import ensure_profile_can_leave
+
+            ensure_profile_can_leave(profile_id=self.instance.pk)
+        return active
+
+    def clean_user(self):
+        user = self.cleaned_data['user']
+        if self.instance.pk and self.instance.user_id != user.pk:
+            from acts.routing_admin import ensure_profile_can_leave
+
+            ensure_profile_can_leave(profile_id=self.instance.pk)
+        return user
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

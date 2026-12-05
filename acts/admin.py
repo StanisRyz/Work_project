@@ -1,8 +1,20 @@
-from django.contrib import admin
+from collections import defaultdict
+
+from django import forms
+from django.contrib import admin, messages
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
+from django.shortcuts import redirect
+from django.template.response import TemplateResponse
 
 from ecosystem.admin import ReadOnlyAdminMixin
 
-from .models import Act, ActAttachment, ActComment, ActDefect, ActHistoryEvent
+from . import routing
+from .models import (
+    Act, ActAttachment, ActComment, ActDefect, ActHistoryEvent,
+    ActWorkflowResponsibility, ActWorkflowRouting,
+)
+from .routing_admin import can_configure_act_routing, eligible_profiles, save_act_routing
 
 
 class ActDefectInline(ReadOnlyAdminMixin, admin.TabularInline):
@@ -140,3 +152,88 @@ class ActAttachmentAdmin(ReadOnlyAdminMixin, admin.ModelAdmin):
     search_fields = ('act__number', 'original_name', 'description', 'uploaded_by__username')
     list_filter = ('uploaded_at', 'content_type')
     readonly_fields = ('file_size', 'content_type', 'uploaded_at')
+
+
+class RoutingEmployeeField(forms.ModelMultipleChoiceField):
+    def label_from_instance(self, profile):
+        return f'{profile.display_name} ({profile.user.get_username()})'
+
+
+class ActRoutingAdminForm(forms.Form):
+    revision = forms.IntegerField(min_value=0, widget=forms.HiddenInput)
+    enabled = forms.BooleanField(label='Включить именные назначения', required=False)
+
+    def __init__(self, settings, *args, **kwargs):
+        super().__init__(*args, label_suffix='', **kwargs)
+        self.initial.update(revision=settings.revision, enabled=settings.enabled)
+        self.fields['enabled'].disabled = settings.enabled
+        assignments = defaultdict(list)
+        for scope, pk in ActWorkflowResponsibility.objects.values_list('scope', 'profile_id'):
+            assignments[scope].append(pk)
+        for scope in routing.Scope:
+            self.fields[scope] = RoutingEmployeeField(
+                label=scope.label, queryset=eligible_profiles(), required=False,
+                widget=forms.SelectMultiple(attrs={'size': 5}),
+            )
+            self.initial[scope] = assignments[scope]
+
+    def save(self, actor):
+        return save_act_routing(
+            actor=actor, enabled=self.cleaned_data['enabled'], revision=self.cleaned_data['revision'],
+            selected={scope: {profile.pk for profile in self.cleaned_data[scope]} for scope in routing.Scope},
+        )
+
+
+@admin.register(ActWorkflowRouting)
+class ActWorkflowRoutingAdmin(admin.ModelAdmin):
+    def has_module_permission(self, request):
+        return can_configure_act_routing(request.user)
+
+    def has_view_permission(self, request, obj=None):
+        return can_configure_act_routing(request.user)
+
+    def has_change_permission(self, request, obj=None):
+        return can_configure_act_routing(request.user)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def changelist_view(self, request, extra_context=None):
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+        return redirect('admin:acts_actworkflowrouting_change', object_id=1)
+
+    def change_view(self, request, object_id, form_url='', extra_context=None):
+        if not self.has_change_permission(request) or object_id != '1':
+            raise PermissionDenied
+        settings = routing.routing_settings() or ActWorkflowRouting(pk=1)
+        form = ActRoutingAdminForm(settings, request.POST if request.method == 'POST' else None)
+        if request.method == 'POST' and form.is_valid():
+            try:
+                with transaction.atomic():
+                    saved, audit = form.save(request.user)
+                    if audit:
+                        self.log_change(request, saved, audit)
+            except ValidationError as exc:
+                form.add_error(None, exc)
+            else:
+                self.message_user(request, 'Назначения ответственных сохранены.', messages.SUCCESS)
+                return redirect('admin:acts_actworkflowrouting_change', object_id=1)
+        context = {
+            **self.admin_site.each_context(request),
+            'opts': self.model._meta,
+            'title': 'Ответственные за проработку актов',
+            'form': form,
+            'enabled': settings.enabled,
+            'groups': [
+                (heading, [form[scope] for scope in routing.Scope if scope.startswith(prefix)])
+                for prefix, heading in (('KO_', 'Решение КО'), ('TO_', 'Анализ ТО'), ('OTK_', 'Работа ОТК'))
+            ],
+        }
+        return TemplateResponse(
+            request, 'admin/acts/routing.html', context,
+            status=400 if request.method == 'POST' else 200,
+        )

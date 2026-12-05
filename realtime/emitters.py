@@ -32,6 +32,7 @@ from .factories import (
     workup_deleted_event,
     workup_updated_event,
 )
+from .targets import user_targets
 from .publisher import publish_after_commit, realtime_enabled
 from .recipients import (
     act_created_targets,
@@ -90,7 +91,7 @@ def emit_task_created(task, assignee_ids):
     return event
 
 
-def emit_task_updated(task, changed_fields=()):
+def emit_task_updated(task, changed_fields=(), *, affected_user_ids=()):
     """Call after a significant change to an already-saved task.
 
     Currently emitted by `tasks.services.replace_task_assignees`. A future
@@ -99,7 +100,7 @@ def emit_task_updated(task, changed_fields=()):
     if not realtime_enabled():
         return None
     event = task_updated_event(task, changed_fields)
-    publish_after_commit(event, task_targets(task))
+    publish_after_commit(event, [*task_targets(task), *user_targets(affected_user_ids)])
     return event
 
 
@@ -121,11 +122,11 @@ def emit_act_created(act):
     return event
 
 
-def emit_act_updated(act):
+def emit_act_updated(act, *, affected_user_ids=()):
     if not realtime_enabled():
         return None
     event = act_updated_event(act)
-    publish_after_commit(event, act_targets(act))
+    publish_after_commit(event, [*act_targets(act), *user_targets(affected_user_ids)])
     return event
 
 

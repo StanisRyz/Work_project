@@ -638,3 +638,52 @@ class ActAttachment(models.Model):
 
     def __str__(self):
         return f'{self.act.number}: {self.original_name}'
+
+
+class ActWorkflowRouting(models.Model):
+    """The one installation-wide switch and revision for named act routing."""
+
+    enabled = models.BooleanField('Именные назначения включены', default=False)
+    revision = models.PositiveIntegerField(default=0, editable=False)
+    updated_at = models.DateTimeField('Обновлено', auto_now=True)
+
+    class Meta:
+        verbose_name = 'Ответственные за проработку актов'
+        verbose_name_plural = 'Ответственные за проработку актов'
+        constraints = [
+            models.CheckConstraint(condition=models.Q(pk=1), name='act_workflow_routing_singleton'),
+        ]
+
+    def __str__(self):
+        return 'Ответственные за проработку актов'
+
+
+class ActWorkflowResponsibility(models.Model):
+    class Scope(models.TextChoices):
+        KO_MP = 'KO_MP', 'КО · МП'
+        KO_PIR = 'KO_PIR', 'КО · ПиР'
+        KO_LEGACY = 'KO_LEGACY', 'КО · прочие дефекты старых актов'
+        TO_MP = 'TO_MP', 'ТО · МП'
+        TO_PIR = 'TO_PIR', 'ТО · ПиР'
+        TO_RL = 'TO_RL', 'ТО · РЛ (решение и анализ)'
+        TO_MIXED = 'TO_MIXED', 'ТО · смешанные и старые акты'
+        OTK_REWORK = 'OTK_REWORK', 'ОТК · доработка после возврата'
+        OTK_REVIEW = 'OTK_REVIEW', 'ОТК · итоговая проверка'
+
+    scope = models.CharField('Область работы', max_length=16, choices=Scope.choices)
+    profile = models.ForeignKey(
+        'accounts.UserProfile', on_delete=models.PROTECT,
+        related_name='act_workflow_responsibilities', verbose_name='Сотрудник',
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['scope', 'profile'], name='unique_act_workflow_responsibility'),
+            models.CheckConstraint(
+                condition=models.Q(scope__in=[
+                    'KO_MP', 'KO_PIR', 'KO_LEGACY', 'TO_MP', 'TO_PIR',
+                    'TO_RL', 'TO_MIXED', 'OTK_REWORK', 'OTK_REVIEW',
+                ]),
+                name='known_act_workflow_responsibility_scope',
+            ),
+        ]

@@ -16,12 +16,13 @@ from realtime.emitters import (
     emit_comment_created,
 )
 
-from . import quality_impact, workshops
+from . import quality_impact, routing, workshops
 from .models import Act, ActAttachment, ActComment, ActCorrectiveAction, ActCorrectiveActionAssignee, ActDefect, ActHistoryEvent, ActRootAnalysis, get_act_status
 from .permissions import (
     can_apply_ko_decision,
     can_apply_to_analysis,
     can_close_act,
+    can_contribute_to_act,
     can_delete_attachment,
     can_edit_act,
     can_return_to_otk,
@@ -31,14 +32,11 @@ from .permissions import (
     can_add_attachment,
     can_send_to_ko,
     can_view_act,
-    creator_is_eligible_otk,
     decidable_defects,
     is_act_admin,
     is_decided_this_round,
     KO_ROLES,
-    ko_roles_for_act,
     ko_workshops,
-    pending_ko_roles,
     to_roles_for_act,
     to_workshops,
     get_user_role,
@@ -146,15 +144,17 @@ def lock_act_for_update(act_or_pk):
     database, so permission and status re-checks run against current state, not
     against whatever the request happened to load earlier.
 
-    Lock order across the module is fixed: Act first, then its dependent
-    defects / analyses / corrective actions, then tasks, then history and
-    notification records.
+    Take the shared route configuration lock before the act, then lock its
+    dependent defects / analyses / corrective actions and tasks as needed.
     """
     pk = getattr(act_or_pk, 'pk', act_or_pk)
     # Deliberately no select_related(): on PostgreSQL a joined SELECT ... FOR
     # UPDATE would also lock the shared ActStatus reference rows and serialise
     # unrelated acts that happen to share a status. `status` is loaded lazily.
-    return Act.objects.select_for_update().get(pk=pk)
+    policy = routing.load_routing(shared=True)
+    locked = Act.objects.select_for_update().get(pk=pk)
+    locked._named_act_routing = policy
+    return locked
 
 
 def _lock_act_defects(act):
@@ -207,40 +207,10 @@ def _move_act_workflow_task(act, stage_name, user, *, reason):
     this module: `tasks.models` already imports `acts.models`.
     """
     from tasks.models import Task
-    from tasks.services import (
-        active_users_for_role,
-        active_users_for_roles,
-        move_act_workflow_task,
-    )
+    from tasks.services import move_act_workflow_task
 
-    role_for_stage = {
-        Task.WorkflowStage.KO_REVIEW: UserProfile.Role.KO,
-        Task.WorkflowStage.TO_ANALYSIS: UserProfile.Role.TO,
-        Task.WorkflowStage.OTK_REVIEW: UserProfile.Role.OTK,
-        Task.WorkflowStage.OTK_REWORK: UserProfile.Role.OTK,
-    }
     stage = getattr(Task.WorkflowStage, stage_name) if stage_name else None
-    if stage is None:
-        assignees = []
-    elif stage == Task.WorkflowStage.OTK_REWORK:
-        # A return lands on the author's own `CREATED_OTK` act, and only the
-        # author may send it on again — so the rework queue entry is theirs,
-        # not the whole department's. An author who lost the role or the
-        # account falls back to ОТК at large, so the act is never stranded.
-        # `creator_is_eligible_otk()` is the one statement of that rule, shared
-        # with the permissions and the notification routing.
-        if creator_is_eligible_otk(act):
-            assignees = [act.created_by]
-        else:
-            assignees = active_users_for_role(UserProfile.Role.OTK)
-    elif stage == Task.WorkflowStage.KO_REVIEW:
-        # КО is per workshop: the entry goes to the КО of every цех the act
-        # has defects in (and to the retired general КО, who decides all).
-        assignees = active_users_for_roles(ko_roles_for_act(act))
-    elif stage == Task.WorkflowStage.TO_ANALYSIS:
-        assignees = active_users_for_roles(to_roles_for_act(act))
-    else:
-        assignees = active_users_for_role(role_for_stage[stage])
+    assignees = routing.workflow_users(act, stage) if stage else []
     return move_act_workflow_task(act, stage, assignees, created_by=user, reason=reason)
 
 
@@ -430,7 +400,7 @@ def _narrow_ko_workflow_task(act, user):
     entry is left as it is.
     """
     from tasks.models import Task
-    from tasks.services import active_users_for_roles, replace_task_assignees
+    from tasks.services import replace_task_assignees
 
     task = (
         Task.objects.filter(
@@ -444,9 +414,11 @@ def _narrow_ko_workflow_task(act, user):
     )
     if task is None:
         return
-    remaining = active_users_for_roles(pending_ko_roles(act))
+    remaining = routing.workflow_users(act, Task.WorkflowStage.KO_REVIEW, pending=True)
     if remaining:
-        replace_task_assignees(task, remaining, actor=user)
+        replace_task_assignees(
+            task, remaining, actor=user, notify_removed=routing.routing_for_act(act) is not None,
+        )
 
 
 def _validated_quality_impacts(defect_decisions):
@@ -929,6 +901,14 @@ def describe_acting_substitution(act, user, event_type, from_status=None):
 
     if not getattr(user, 'is_authenticated', False):
         return ''
+    if routing.routing_for_act(act) is not None:
+        status = getattr(from_status or act.status, 'code', '')
+        if status in routing.STAGE_BY_STATUS or (
+            status == 'CREATED_OTK' and act.history_events.filter(
+                event_type=ActHistoryEvent.EventType.RETURNED_TO_OTK,
+            ).exists()
+        ):
+            return ''
     own_role = get_user_role(user)
     if is_act_admin(user) or own_role == UserProfile.Role.MANAGER:
         return ''
@@ -1003,6 +983,10 @@ def add_act_history_event(
 
 def add_act_comment(act, user, text, notify=True):
     with transaction.atomic():
+        if notify:
+            act = lock_act_for_update(act)
+            if routing.routing_for_act(act) is not None and not can_contribute_to_act(act, user):
+                raise ActWorkflowError('Комментарий недоступен на текущем этапе акта.')
         comment = ActComment.objects.create(
             act=act,
             author=user if getattr(user, 'is_authenticated', False) else None,
@@ -1072,7 +1056,7 @@ def add_act_attachment(act, user, uploaded_file, description=''):
         attachment.file.save(uploaded_file.name, uploaded_file, save=False)
         file_written = True
         with transaction.atomic():
-            locked_act = Act.objects.select_for_update().get(pk=act.pk)
+            locked_act = lock_act_for_update(act)
             if not can_add_attachment(locked_act, user):
                 raise ActWorkflowError('Добавление вложения недоступно для вашей роли.')
             attachment.act = locked_act
@@ -1127,9 +1111,10 @@ def delete_act_attachment(attachment, user):
     act_id = attachment.act_id
     attachment_id = attachment.pk
     with transaction.atomic():
-        # Fixed lock order: act first, then its attachment.
-        locked_act = Act.objects.select_for_update().filter(pk=act_id).first()
-        if locked_act is None:
+        # Fixed lock order: configuration, act, then its attachment.
+        try:
+            locked_act = lock_act_for_update(act_id)
+        except Act.DoesNotExist:
             return False
         if not can_view_act(locked_act, user):
             raise ActWorkflowError('Удаление вложения недоступно для вашей роли.')
@@ -1279,6 +1264,8 @@ def get_visible_acts_for_user(user):
 
 
 def get_role_context_text(user):
+    if routing.load_routing() is not None:
+        return 'В рабочей очереди показаны акты, по которым сейчас требуется ваше действие.'
     if is_act_admin(user):
         return (
             'Администратор: показаны все акты на всех этапах. Доступны все действия, '

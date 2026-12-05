@@ -1,0 +1,26 @@
+.routing-admin { max-width: 1120px; }
+.routing-admin .routing-mode {
+    font-weight: 650;
+    padding: 8px 12px;
+    display: inline-block;
+    background: var(--darkened-bg);
+    border-radius: 6px;
+}
+.routing-group { margin: 10px 0 18px; padding: 0; border: 0; }
+.routing-group legend { padding: 0 0 7px; font-size: 1rem; font-weight: 650; }
+.routing-scopes {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr));
+    gap: 9px;
+}
+.routing-scope {
+    display: grid;
+    align-content: start;
+    gap: 7px;
+    padding: 10px;
+    border: 1px solid var(--hairline-color);
+    border-radius: 6px;
+}
+.routing-scope label { font-weight: 600; }
+.routing-scope select { width: 100%; }
+.routing-enable { margin: 12px 0; }

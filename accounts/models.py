@@ -32,7 +32,7 @@ class Department(models.Model):
 
 class UserProfile(models.Model):
     class Role(models.TextChoices):
-        """What an employee may do — the project's only source of rights.
+        """What an employee may do in the role-based modules.
 
         Not the same thing as `department` below, which is where they work.
         The two answer different questions and must keep doing so: every

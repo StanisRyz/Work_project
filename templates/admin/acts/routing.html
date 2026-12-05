@@ -1,0 +1,46 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+{% block extrastyle %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'css/quality_admin_forms.css' %}?v=1">
+<link rel="stylesheet" href="{% static 'css/act_routing_admin.css' %}">
+{% endblock %}
+{% block bodyclass %}{{ block.super }} quality-admin-form{% endblock %}
+{% block branding %}
+<div id="site-name"><a href="{% url 'admin:index' %}">
+  <img src="{% static 'images/quality-ecosystem-logo.png' %}" width="32" height="32" alt="">
+  {{ site_header|default:'Администрирование' }}
+</a></div>
+{% endblock %}
+{% block breadcrumbs %}
+<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Администрирование</a> › {{ title }}</div>
+{% endblock %}
+{% block content %}
+<div class="routing-admin">
+  <p class="routing-mode">Режим · {% if enabled %}именные назначения{% else %}по ролям{% endif %}</p>
+  <p>Назначения действуют для всех актов. Если включён именной режим, изменения также обновляют ответственных в открытых задачах этапов.</p>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.revision }}
+    {% if form.revision.errors %}{{ form.revision.errors }}{% endif %}
+    {{ form.non_field_errors }}
+    {% for heading, fields in groups %}
+      <fieldset class="routing-group">
+        <legend>{{ heading }}</legend>
+        <div class="routing-scopes">
+          {% for field in fields %}
+            <div class="routing-scope">
+              {{ field.label_tag }}{{ field.errors }}{{ field }}
+            </div>
+          {% endfor %}
+        </div>
+      </fieldset>
+    {% endfor %}
+    <p>Чтобы выбрать несколько сотрудников, удерживайте Ctrl или ⌘. Для включения режима заполните все области.</p>
+    {% if not enabled %}
+      <div class="routing-enable">{{ form.enabled }} {{ form.enabled.label_tag }}{{ form.enabled.errors }}</div>
+    {% endif %}
+    <div class="submit-row"><input type="submit" value="Сохранить назначения" class="default"></div>
+  </form>
+</div>
+{% endblock %}

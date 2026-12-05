@@ -1078,59 +1078,37 @@ def _create_email_delivery(notification):
     )
 
 
+ACT_STAGE_EVENT_TYPES = {
+    'KO_REVIEW': Notification.EventType.ACT_SENT_TO_KO,
+    'TO_ANALYSIS': Notification.EventType.ACT_SENT_TO_TO,
+    'OTK_REVIEW': Notification.EventType.ACT_SENT_TO_OTK,
+    'OTK_REWORK': Notification.EventType.ACT_RETURNED_TO_OTK,
+}
+
+EVENT_ACT_STAGES = {
+    **{event_type: stage for stage, event_type in ACT_STAGE_EVENT_TYPES.items()},
+    Notification.EventType.ACT_RETURNED_TO_KO: 'KO_REVIEW',
+    Notification.EventType.ACT_RETURNED_TO_TO: 'TO_ANALYSIS',
+}
+
+
 def _recipients_for_event(event_type, act):
-    if event_type in {
-        Notification.EventType.ACT_SENT_TO_KO,
-        Notification.EventType.ACT_RETURNED_TO_KO,
-    }:
-        # КО is per workshop: the КО of every цех the act has defects in.
-        from acts.permissions import ko_roles_for_act
-        from tasks.services import active_users_for_roles
+    from acts.routing import workflow_users
 
-        return active_users_for_roles(ko_roles_for_act(act))
-    if event_type in {Notification.EventType.ACT_SENT_TO_TO, Notification.EventType.ACT_RETURNED_TO_TO}:
-        from acts.permissions import to_roles_for_act
-        from tasks.services import active_users_for_roles
-
-        return active_users_for_roles(to_roles_for_act(act))
-    if event_type == Notification.EventType.ACT_SENT_TO_OTK:
-        # `OTK_REVIEW` is the department's queue, not the author's: any active
-        # ОТК employee may review and approve the act, so all of them are told.
-        return _active_users_for_role(UserProfile.Role.OTK)
-    if event_type == Notification.EventType.ACT_RETURNED_TO_OTK:
-        return _returned_otk_recipients(act)
+    stage = EVENT_ACT_STAGES.get(event_type)
+    if stage:
+        return workflow_users(act, stage)
     if event_type == Notification.EventType.ACT_APPROVED:
         return get_act_participants(act)
     return []
 
 
-def _returned_otk_recipients(act):
-    """Who is told a `KO -> CREATED_OTK` rework landed back in ОТК.
-
-    The same ownership rule `acts.permissions.can_work_on_created_otk_act()`
-    enforces and `acts/services._move_act_workflow_task()` routes the
-    `OTK_REWORK` queue entry by — imported rather than restated, so the person
-    who is notified is exactly the person who may act. Its author while the
-    author is still an eligible active ОТК employee, and ОТК at large once
-    they are not, so a returned act is never left with nobody to fix it.
-    """
-    from acts.permissions import creator_is_eligible_otk
-
-    if creator_is_eligible_otk(act):
-        return [act.created_by]
-    return _active_users_for_role(UserProfile.Role.OTK)
-
-
-def _active_users_for_role(role):
-    # Holders today: the profile's own role or one lent by a substitution —
-    # `accounts.roles.role_holders_q()`, the same answer the permissions give.
-    from accounts.roles import role_holders_q
-
-    return (
-        get_user_model().objects.select_related('userprofile')
-        .filter(is_active=True, userprofile__is_active=True)
-        .filter(role_holders_q(role))
-        .distinct()
+def notify_act_stage_reassigned(act, task, actor, recipients, revision):
+    return create_notifications(
+        event_type=ACT_STAGE_EVENT_TYPES[task.workflow_stage],
+        act=act, actor=actor, recipients=recipients,
+        source_key=f'act-stage-assignment:{task.pk}:{revision}', exclude_actor=False,
+        context={'routing_stage': task.get_workflow_stage_display()},
     )
 
 
@@ -1154,7 +1132,12 @@ def get_act_participants(act):
 
 def get_comment_participants(act):
     from acts.permissions import can_contribute_to_act
+    from acts.routing import current_stage, routing_for_act
 
+    policy = routing_for_act(act)
+    stage = current_stage(act) if policy is not None else None
+    if stage is not None:
+        return list(policy.users(act, stage))
     candidates = list(get_act_participants(act))
     status_code = getattr(act.status, 'code', '')
     if status_code == 'KO_REVIEW':
@@ -1385,6 +1368,12 @@ def _board_event_text(event_type, task, context=None):
 
 
 def _event_text(event_type, source_type, source, context=None):
+    if source_type == Notification.SourceType.ACT and context and context.get('routing_stage'):
+        return NotificationText(
+            f'Вам назначена проработка акта {source.number}',
+            f'Вы назначены ответственным за этап «{context["routing_stage"]}».',
+            'Откройте акт для проработки.',
+        )
     if source_type == Notification.SourceType.PROTOCOL:
         return _protocol_event_text(event_type, source)
     if source_type == Notification.SourceType.TASK:

@@ -463,7 +463,11 @@ def act_add_comment(request, pk):
     tab = _get_detail_tab(request.POST.get('tab'))
     form = ActCommentForm(request.POST)
     if form.is_valid():
-        add_act_comment(act, request.user, form.cleaned_data['text'])
+        try:
+            add_act_comment(act, request.user, form.cleaned_data['text'])
+        except ActWorkflowError as exc:
+            messages.error(request, str(exc))
+            return _redirect_to_detail_tab(act, tab)
         messages.success(request, 'Комментарий добавлен.')
         return _redirect_to_detail_tab(act, tab)
 
@@ -657,10 +661,8 @@ def act_send_to_ko(request, pk):
     except ActWorkflowError as exc:
         messages.error(request, str(exc))
     else:
-        if can_contribute_to_act(act, request.user):
-            messages.success(request, 'Акт передан в КО.')
-        else:
-            messages.success(request, 'Акт передан в КО и больше не отображается в вашей очереди ОТК.')
+        destination = 'ТО' if workshops.uses_combined_to(act) else 'КО'
+        messages.success(request, f'Акт передан в {destination}.')
     return _redirect_after_transition(act, request.user)
 
 
@@ -719,7 +721,9 @@ def act_ko_decision(request, pk):
                     'Решения КО по вашим дефектам сохранены. '
                     f'Акт перейдёт в ТО после решения: {waiting}.',
                 )
-                return _redirect_to_detail_tab(act, 'work')
+                if can_view_act(act, request.user):
+                    return _redirect_to_detail_tab(act, 'work')
+                return redirect('acts:list')
             messages.success(request, 'Решения КО сохранены. Акт передан в ТО.')
             return _redirect_after_transition(act, request.user)
 
