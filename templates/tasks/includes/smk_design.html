@@ -1,0 +1,56 @@
+{% load people %}
+{% if can_design %}
+    <form class="task-detail-execution-card task-smk-design" method="post" action="{% url 'tasks:complete_smk_design' task.pk %}" data-smk-design-result data-unsaved-guard{% if design_form.errors %}="dirty"{% endif %}>
+        {% csrf_token %}
+        <input type="hidden" name="list_query" value="{{ list_query }}">
+        <h2>Разработка корректирующего мероприятия</h2>
+        <p class="task-smk-design__hint">Срок разработки — {{ task.due_date|date:'d.m.Y' }}. Укажите отдельный срок для выполнения мероприятия.</p>
+        {% if execution_error %}<p class="field-error" role="alert">{{ execution_error }}</p>{% endif %}
+        {{ design_form.non_field_errors }}
+        <div class="task-smk-design__field">
+            {{ design_form.text.label_tag }}{{ design_form.text }}{{ design_form.text.errors }}
+        </div>
+        <div class="task-smk-design__facts">
+            <div class="task-smk-design__field">
+                {{ design_form.due_date.label_tag }}{{ design_form.due_date }}{{ design_form.due_date.errors }}
+            </div>
+            <div class="task-smk-design__field">
+                <h3>Ответственные за выполнение</h3>
+                <p><strong class="user-text">{{ task.individual_assignee|person_name }}</strong> <span class="task-smk-design__hint">· Автор мероприятия</span></p>
+            </div>
+        </div>
+        <div class="task-smk-design__field" data-employee-picker>
+            <div class="protocol-assignee-list" data-employee-picker-list>
+                {% for assignee in design_form.assignee_rows %}
+                    {% include 'tasks/includes/smk_design_assignee.html' %}
+                {% endfor %}
+            </div>
+            <template data-employee-picker-template>
+                {% include 'tasks/includes/smk_design_assignee.html' with assignee=None %}
+            </template>
+            <button type="button" class="link-button link-button--secondary link-button--compact" data-employee-picker-add>+ Ответственный</button>
+        </div>
+        <div class="task-detail-actions task-smk-design__actions">
+            <button type="submit" class="link-button">Сохранить КМ и назначить исполнение</button>
+            <p class="task-smk-design__hint">Все ответственные увидят одну общую задачу на исполнение.</p>
+        </div>
+    </form>
+{% elif designed_action %}
+    <section class="task-detail-execution-card task-smk-design">
+        <h2>Разработанное мероприятие</h2>
+        <div class="task-comment-block user-text">{{ designed_action.task_text|linebreaksbr }}</div>
+        <p>Срок исполнения — {{ designed_action.due_date|date:'d.m.Y' }}</p>
+        <p class="user-text">Ответственные: {% for item in designed_action.assignees.all %}{{ item.user|person_name }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+        <p class="task-completion-meta">Завершил {{ task.completed_by|person_name }}, {{ task.completed_at|date:'d.m.Y H:i' }}</p>
+        <div class="task-detail-actions">
+            {% for execution in designed_action.tasks.all %}
+                <a class="link-button link-button--secondary" href="{% url 'tasks:detail' execution.pk %}">Задача на исполнение №{{ execution.pk }}</a>
+            {% endfor %}
+        </div>
+    </section>
+{% else %}
+    <section class="task-detail-execution-card task-smk-design">
+        <h2>Разработка корректирующего мероприятия</h2>
+        <p class="user-text">Задача поручена сотруднику {{ task.individual_assignee|person_name }}. Срок разработки — {{ task.due_date|date:'d.m.Y' }}.</p>
+    </section>
+{% endif %}

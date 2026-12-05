@@ -170,6 +170,7 @@ def smk_create(request):
                     non_conformities=form.cleaned['non_conformities'],
                     actions=form.cleaned['actions'],
                     created_by=request.user,
+                    submission_key=form.cleaned['submission_key'],
                 )
             except SmkWorkflowError as exc:
                 messages.error(request, str(exc))
@@ -219,6 +220,7 @@ def smk_edit(request, pk):
                     non_conformities=form.cleaned['non_conformities'],
                     actions=form.cleaned['actions'],
                     actor=request.user,
+                    source_version=form.source_version,
                 )
             except SmkWorkflowError as exc:
                 messages.error(request, str(exc))

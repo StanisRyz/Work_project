@@ -7,11 +7,14 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
+from accounts.directory import get_employee_directory
 from accounts.templatetags.people import person_name
 from ecosystem.xlsx import xlsx_response
 from ecosystem.logging_utils import log_event
 from realtime.auth import realtime_login_required
-from smk.permissions import can_create_smk_task, requires_task_type_choice
+from smk.forms import SmkDesignForm
+from smk.permissions import can_create_smk_task, can_submit_smk_design, requires_task_type_choice
+from smk.services import SmkWorkflowError, complete_smk_design
 
 from .drafts import remember_execution_draft, take_execution_draft
 from .forms import TaskAttachmentForm
@@ -203,7 +206,7 @@ def _section_urls(list_query):
 
 def _task_detail_context(
     task, user, list_query='', execution_comment='', execution_error='',
-    attachment_form=None, section='',
+    attachment_form=None, section='', design_form=None,
 ):
     # Every «Вернуть в работу» of this task, newest first, with who returned it
     # and the completion it withdrew. One query, read for both tabs: the main
@@ -211,7 +214,27 @@ def _task_detail_context(
     reopenings = list(
         task.reopenings.select_related('reopened_by', 'previous_completed_by')
     )
+    design_context = {}
+    if task.smk_design_finding_id:
+        can_design = (
+            task.status.code == 'IN_PROGRESS' and not task.smk_source.is_archived
+            and can_submit_smk_design(task, user)
+        )
+        design_context = {'can_design': can_design}
+        if can_design:
+            directory = get_employee_directory()
+            directory['employees'] = directory['employees'].exclude(pk=task.individual_assignee_id)
+            design_context.update(
+                design_form=design_form if design_form is not None else SmkDesignForm(author=user),
+                **directory,
+            )
+        if task.status.code == 'COMPLETED':
+            design_context['designed_action'] = (
+                task.smk_source.current_actions.filter(non_conformity_id=task.smk_design_finding_id)
+                .prefetch_related('assignees__user', 'tasks').first()
+            )
     return {
+        **design_context,
         'section': section if section in SECTIONS else 'task',
         'section_urls': _section_urls(list_query),
         'reopenings': reopenings,
@@ -271,6 +294,36 @@ def complete_task_view(request, pk):
 # A card's files are attached to a message of its «Чат», never to its task:
 # `tasks:add_attachment` creates nothing for a `BOARD` task and leads there.
 BOARD_ATTACHMENT_REFUSAL = 'Файлы карточки прикрепляют в чате.'
+
+
+@login_required
+@require_POST
+def complete_smk_design_view(request, pk):
+    task = get_object_or_404(
+        get_visible_tasks_queryset(request.user), pk=pk, source_type=Task.SourceType.SMK_DESIGN,
+    )
+    if not can_submit_smk_design(task, request.user):
+        raise Http404('No task matches the given query.')
+    list_query = _list_query(QueryDict(request.POST.get('list_query', '')))
+    detail_url = reverse('tasks:detail', args=[task.pk])
+    if list_query:
+        detail_url += f'?{list_query}'
+    if task.status.code == 'COMPLETED':
+        return redirect(detail_url)
+    form = SmkDesignForm(request.POST, author=request.user)
+    if form.is_valid():
+        try:
+            complete_smk_design(task, actor=request.user, **form.cleaned_data)
+        except SmkWorkflowError as exc:
+            form.add_error(None, str(exc))
+        else:
+            messages.success(request, 'Мероприятие сохранено в записи СМК. Задача на исполнение назначена.')
+            return redirect(detail_url)
+    task.refresh_from_db()
+    return render(
+        request, 'tasks/detail.html',
+        _task_detail_context(task, request.user, list_query, design_form=form), status=400,
+    )
 
 
 def _redirect_to_next_task(request, done_task, list_query):

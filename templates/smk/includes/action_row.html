@@ -29,7 +29,7 @@ editor settled it.
         </label>
         <label class="protocol-action-row__due">
             <span>Срок</span>
-            <input type="date" name="actions-{{ row.index }}-due_date" value="{{ row.due_date }}" required>
+            <input type="date" name="actions-{{ row.index }}-due_date" value="{{ row.due_date }}" data-manual-required>
             {% if row.errors.due_date %}<span class="field-error">{{ row.errors.due_date }}</span>{% endif %}
         </label>
     </div>
@@ -46,6 +46,13 @@ editor settled it.
             <span class="visually-hidden-label">Связано с несоответствием</span>
             <select name="actions-{{ row.index }}-non_conformity" data-non-conformity-select data-selected="{{ row.non_conformity }}">
                 <option value="">Не указано</option>
+                {% for finding in form.non_conformity_rows %}
+                    {% if finding.text and not finding.design_task and not finding.delegate %}
+                        {% with value=finding.index|stringformat:'s' %}
+                            <option value="{{ value }}"{% if row.non_conformity == value %} selected{% endif %}>№{{ forloop.counter }} — {{ finding.text|truncatechars:60 }}</option>
+                        {% endwith %}
+                    {% endif %}
+                {% endfor %}
             </select>
             {% if row.errors.non_conformity %}<span class="field-error">{{ row.errors.non_conformity }}</span>{% endif %}
         </label>

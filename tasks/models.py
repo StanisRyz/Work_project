@@ -62,6 +62,7 @@ class Task(models.Model):
         # comment, exactly like `PROTOCOL_ACTION` — and its own source type so
         # the registry can name and filter it without reading a relation.
         SMK = 'SMK', 'СМК'
+        SMK_DESIGN = 'SMK_DESIGN', 'Разработка КМ СМК'
         # A «Сообщить об ошибке» report from the topbar. Real, executable work
         # like `SMK` and `PROTOCOL_ACTION` — somebody has to look at the bug —
         # but it belongs to the people flagged `is_bug_responsible` rather than
@@ -167,6 +168,10 @@ class Task(models.Model):
         null=True,
         blank=True,
         verbose_name='Корректирующее мероприятие СМК',
+    )
+    smk_design_finding = models.OneToOneField(
+        'smk.SmkNonConformity', on_delete=models.PROTECT, related_name='design_task',
+        null=True, blank=True, verbose_name='Несоответствие для разработки КМ',
     )
     # The report this task came out of. `PROTECT` like every other source
     # relation: a report a task hangs on must not be deletable out from under
@@ -422,6 +427,23 @@ class Task(models.Model):
                         department__isnull=False,
                         workflow_stage='',
                     )
+                    | Q(
+                        source_type='SMK_DESIGN',
+                        document_version__isnull=True,
+                        board_card__isnull=True,
+                        bug_report__isnull=True,
+                        act__isnull=True,
+                        root_analysis__isnull=True,
+                        source_action__isnull=True,
+                        protocol__isnull=True,
+                        protocol_action__isnull=True,
+                        smk_source__isnull=False,
+                        smk_action__isnull=True,
+                        department__isnull=False,
+                        individual_assignee__isnull=False,
+                        requires_attachment=False,
+                        workflow_stage='',
+                    )
                     # A bug report: the report alone. No quality document of
                     # any kind, nobody to split it between — one shared task
                     # closed by whoever fixes the bug — and, uniquely among
@@ -488,6 +510,13 @@ class Task(models.Model):
                     )
                 ),
                 name='task_source_relations_match_source_type',
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(source_type='SMK_DESIGN', smk_design_finding__isnull=False)
+                    | (~Q(source_type='SMK_DESIGN') & Q(smk_design_finding__isnull=True))
+                ),
+                name='task_smk_design_finding_matches_type',
             ),
             # What the dropped one-to-one used to guarantee, now stated for the
             # shared mode alone: a decision has at most one task everybody
@@ -694,6 +723,11 @@ class Task(models.Model):
                 ('act', 'root_analysis', 'source_action', 'protocol',
                  'protocol_action'),
             ),
+            self.SourceType.SMK_DESIGN: (
+                ('smk_source', 'smk_design_finding', 'individual_assignee'),
+                ('act', 'root_analysis', 'source_action', 'protocol',
+                 'protocol_action', 'smk_action'),
+            ),
             self.SourceType.BUG: (
                 ('bug_report',),
                 ('act', 'root_analysis', 'source_action', 'protocol',
@@ -720,13 +754,18 @@ class Task(models.Model):
             raise ValidationError({'source_type': 'Неизвестный тип источника задачи.'})
         errors = {}
         source_name = self.get_source_type_display()
-        # The two СМК relations are forbidden everywhere except the СМК source
-        # itself. Added here rather than restated in five `forbidden` tuples,
-        # for the same reason the check constraint lists them once per branch:
-        # a relation that is not part of a shape must be provably absent, not
-        # merely unmentioned.
-        if self.source_type != self.SourceType.SMK:
+        if self.source_type not in (self.SourceType.SMK, self.SourceType.SMK_DESIGN):
             forbidden = (*forbidden, 'smk_source', 'smk_action')
+        if self.source_type != self.SourceType.SMK_DESIGN:
+            forbidden = (*forbidden, 'smk_design_finding')
+        elif self.requires_attachment:
+            errors['requires_attachment'] = 'Для разработки КМ требуется описание мероприятия.'
+        if (
+            self.smk_design_finding_id is not None
+            and self.smk_source_id is not None
+            and self.smk_design_finding.source_id != self.smk_source_id
+        ):
+            errors['smk_design_finding'] = 'Несоответствие должно относиться к той же записи СМК.'
         # The same rule for the report relation, added once here rather than
         # restated in six `forbidden` tuples.
         if self.source_type != self.SourceType.BUG:

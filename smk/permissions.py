@@ -37,6 +37,17 @@ def requires_task_type_choice(user):
     return is_manager_or_admin(user)
 
 
+def can_submit_smk_design(task, user):
+    """Only the designated author may submit even when an admin can read it."""
+    return (
+        task.smk_design_finding_id is not None
+        and getattr(user, 'is_authenticated', False)
+        and user.is_active
+        and task.individual_assignee_id == user.pk
+        and task.assignees.filter(user=user).exists()
+    )
+
+
 def can_archive_smk_source(source, user):
     """Отдел СМК, руководители и администраторы — and only while it is live.
 
@@ -45,7 +56,14 @@ def can_archive_smk_source(source, user):
     already-archived check lives here rather than in the service alone so the
     button disappears exactly when the POST would be refused.
     """
-    return not source.is_archived and can_create_smk_task(user)
+    if source.is_archived or not can_create_smk_task(user):
+        return False
+    designs = source.tasks.filter(smk_design_finding__isnull=False)
+    if designs.exclude(status__code='COMPLETED').exists():
+        return False
+    return not source.current_actions.filter(
+        non_conformity__design_task__isnull=False,
+    ).exclude(tasks__status__code='COMPLETED').exists()
 
 
 def can_edit_smk_source(source, user):

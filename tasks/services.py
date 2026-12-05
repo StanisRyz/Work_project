@@ -62,6 +62,8 @@ def replace_task_assignees(task, users, *, actor=None):
     started = time.monotonic()
     with transaction.atomic():
         task = task.__class__.objects.select_for_update().get(pk=task.pk)
+        if task.source_type == Task.SourceType.SMK_DESIGN and target_ids != [task.individual_assignee_id]:
+            raise TaskWorkflowError('Назначенного автора мероприятия нельзя заменить.')
         current_ids = set(
             TaskAssignee.objects.filter(task=task).values_list('user_id', flat=True)
         )
@@ -137,6 +139,9 @@ def complete_task(task, user, execution_comment):
                 if task.source_type == Task.SourceType.PROTOCOL_APPROVAL
                 else 'Этап обработки акта закрывается действием в самом акте.'
             )
+        if task.source_type == Task.SourceType.SMK_DESIGN:
+            _rejected('smk_design_requires_measure', previous_status)
+            raise TaskWorkflowError('Укажите мероприятие, срок и ответственных в форме разработки КМ.')
         if not can_complete_task(task, user):
             _rejected('not_permitted_or_already_completed', previous_status)
             raise TaskWorkflowError('Завершение задачи недоступно.')
@@ -171,20 +176,7 @@ def complete_task(task, user, execution_comment):
                 outcome='failed',
             )
             raise TaskWorkflowError('Не найден активный статус задачи «Выполнено».') from exc
-        task.status = completed_status
-        task.completed_by = user
-        task.completed_at = timezone.now()
-        task.execution_comment = execution_comment
-        # `updated_at` is `auto_now=True`, but Django only bumps an auto_now
-        # field when it is explicitly listed in `update_fields` — omitting it
-        # here would silently leave the timestamp (and the sync revision token
-        # derived from it) unchanged despite the field being auto_now.
-        task.save(
-            update_fields=['status', 'completed_by', 'completed_at', 'execution_comment', 'updated_at']
-        )
-        # Inside the lock: a second, parallel completion is refused by
-        # `can_complete_task` above and never reaches this line.
-        emit_task_completed(task)
+        mark_task_completed(task, user, execution_comment, completed_status)
     log_event(
         logger,
         'INFO',
@@ -199,6 +191,18 @@ def complete_task(task, user, execution_comment):
         outcome='ok',
     )
     return task
+
+
+def mark_task_completed(task, user, execution_comment, completed_status):
+    """Persist a completion after its owning workflow validates and locks it."""
+    task.status = completed_status
+    task.completed_by = user
+    task.completed_at = timezone.now()
+    task.execution_comment = execution_comment
+    task.save(
+        update_fields=['status', 'completed_by', 'completed_at', 'execution_comment', 'updated_at']
+    )
+    emit_task_completed(task)
 
 
 REOPEN_REASON_REQUIRED = 'Укажите причину возврата задачи в работу.'
@@ -233,6 +237,15 @@ def reopen_task(task, user, reason):
     reason = (reason or '').strip()
     started = time.monotonic()
     with transaction.atomic():
+        if (
+            task.source_type == Task.SourceType.SMK and task.smk_action.non_conformity_id
+            and hasattr(task.smk_action.non_conformity, 'design_task')
+        ):
+            from smk.models import SmkSource
+
+            source = SmkSource.objects.select_for_update().get(pk=task.smk_source_id)
+            if source.is_archived:
+                raise TaskWorkflowError('Задача по архивной записи СМК недоступна для возврата.')
         task = (
             Task.objects.select_for_update()
             .select_related('status')
@@ -490,6 +503,21 @@ def create_protocol_action_task(
 # task it created with it — and a correction that fails must give the cancelled
 # ones back.
 # --------------------------------------------------------------------------
+
+
+def create_smk_design_task(finding, author, *, due_date, created_by):
+    task = Task(
+        source_type=Task.SourceType.SMK_DESIGN,
+        smk_source=finding.source,
+        smk_design_finding=finding,
+        individual_assignee=author,
+        department=author.userprofile.department,
+        task_text='Разработайте корректирующее мероприятие по несоответствию:\n' + finding.text,
+        due_date=due_date,
+        created_by=created_by,
+        status=_active_status('IN_PROGRESS', 'В работе'),
+    )
+    return _save_new_task(task, [author.pk], actor=created_by)
 
 
 def create_smk_action_task(

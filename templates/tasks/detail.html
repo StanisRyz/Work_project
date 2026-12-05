@@ -3,7 +3,7 @@
 
 {% block title %}Задача №{{ task.pk }} · Задачи{% endblock %}
 
-{% block extra_head %}<link rel="stylesheet" href="{% static 'css/task_workspace.css' %}?v=1">{% endblock %}
+{% block extra_head %}{% if task.smk_design_finding_id %}<link rel="stylesheet" href="{% static 'css/protocols.css' %}?v=20261021-125">{% endif %}<link rel="stylesheet" href="{% static 'css/task_workspace.css' %}?v=3">{% endblock %}
 {% block content_class %}task-workspace-page{% endblock %}
 {% block content %}
 {% comment %}
@@ -91,7 +91,7 @@ pill in the heading.
     unnamed source falling through to «Решение протокола» would label an СМК
     measure and a bug report as something they are not.
     {% endcomment %}
-    <span class="task-detail-eyebrow">{% if task.is_act_task %}Корректирующее мероприятие{% elif task.is_act_rejection_task or task.is_act_print_task %}Решение КО{% elif task.is_smk_task %}Мероприятие СМК{% elif task.is_bug_task %}Сообщение об ошибке{% else %}Решение протокола{% endif %}</span>
+    <span class="task-detail-eyebrow">{% if task.is_act_task %}Корректирующее мероприятие{% elif task.is_act_rejection_task or task.is_act_print_task %}Решение КО{% elif task.smk_design_finding_id %}Несоответствие СМК{% elif task.is_smk_task %}Мероприятие СМК{% elif task.is_bug_task %}Сообщение об ошибке{% else %}Решение протокола{% endif %}</span>
     <div class="task-detail-statement__text user-text" id="task-statement" data-task-statement>{{ task.task_text|linebreaksbr }}</div>
     <button class="task-expand-text" type="button" data-task-expand aria-expanded="false" aria-controls="task-statement" hidden>Показать полностью</button>
     {% comment %}
@@ -125,7 +125,9 @@ whole trail is «История возвратов».
 separate forms posting to separate endpoints on purpose: a file is optional,
 and a task is still completed with the execution comment and nothing attached.
 {% endcomment %}
-    {% if can_complete %}
+    {% if task.smk_design_finding_id %}
+        {% include 'tasks/includes/smk_design.html' %}
+    {% elif can_complete %}
         <form method="post" action="{% url 'tasks:complete' task.pk %}" class="task-detail-execution-card" data-hotkey-submit data-unsaved-guard{% if execution_error %}="dirty"{% endif %}>
             {% csrf_token %}
             <input type="hidden" name="list_query" value="{{ list_query }}">
@@ -206,7 +208,7 @@ and a task is still completed with the execution comment and nothing attached.
     the same list (`tasks.presentation.task_attachment_cards()`), the same
     routes and the same upload and delete forms in both places.
     {% endcomment %}
-    {% include 'tasks/includes/attachments.html' %}
+    {% if not task.smk_design_finding_id %}{% include 'tasks/includes/attachments.html' %}{% endif %}
 
     <section class="task-detail-assignee-card">
         <h2>Исполнители</h2>
@@ -263,4 +265,4 @@ and a task is still completed with the execution comment and nothing attached.
 
 {% endblock %}
 
-{% block scripts %}<script src="{% static 'js/task_workspace.js' %}?v=1"></script>{% endblock %}
+{% block scripts %}<script src="{% static 'js/task_workspace.js' %}?v=2"></script>{% endblock %}

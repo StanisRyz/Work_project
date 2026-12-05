@@ -52,7 +52,7 @@ def describe_task_source(task):
         if task.act_id is None:
             return {'label': '', 'url': ''}
         return {'label': task.act.number or 'Акт б/н', 'url': reverse('acts:detail', args=[task.act_id])}
-    if task.source_type == Task.SourceType.SMK:
+    if task.source_type in (Task.SourceType.SMK, Task.SourceType.SMK_DESIGN):
         if task.smk_source_id is None:
             return {'label': '', 'url': ''}
         return {

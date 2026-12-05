@@ -68,11 +68,17 @@
      */
     const syncNonConformityOptions = () => {
         const options = [];
+        const delegated = new Set();
         form.querySelectorAll(
             '[data-block="nonconformities"] [data-row] textarea[name$="-text"]',
         ).forEach((field, index) => {
             const text = field.value.trim();
             if (!text) return;
+            const row = field.closest('[data-row]');
+            if (row.hasAttribute('data-design-locked') || row.querySelector('[data-design-toggle]')?.checked) {
+                delegated.add(String(index));
+                return;
+            }
             const short = text.length > 60 ? `${text.slice(0, 60)}…` : text;
             options.push({ value: String(index), label: `№${index + 1} — ${short}` });
         });
@@ -86,7 +92,13 @@
             select.textContent = '';
             select.append(new Option('Не указано', ''));
             options.forEach((item) => select.append(new Option(item.label, item.value)));
-            select.value = options.some((item) => item.value === current) ? current : '';
+            if (delegated.has(current)) {
+                select.append(new Option('Для выбранного несоответствия поручена разработка КМ', current));
+            }
+            select.value = options.some((item) => item.value === current) || delegated.has(current)
+                ? current : '';
+            select.setCustomValidity(delegated.has(select.value)
+                ? 'Выберите другое несоответствие или уберите связь.' : '');
             // Consulted once. Kept any longer, it would bring the server's
             // answer back on every keystroke in a finding — and a link the
             // author had deliberately set to «Не указано» could never be
@@ -117,9 +129,43 @@
         if (on) on.hidden = !toggle.checked;
     };
 
+    const isDelegated = () => Boolean(form.querySelector('[data-design-toggle]:checked, [data-design-locked]'));
+
+    const syncManualRows = () => {
+        const delegated = isDelegated();
+        const findings = [...form.querySelectorAll('[data-block="nonconformities"] [data-row]')]
+            .filter((row) => row.querySelector('textarea').value.trim());
+        const allDelegated = delegated && findings.length && findings.every((row) =>
+            row.hasAttribute('data-design-locked') || row.querySelector('[data-design-toggle]')?.checked
+        );
+        form.querySelector('[data-design-manual-note]').hidden = !delegated;
+        const actionBlock = form.querySelector('[data-block="actions"]');
+        actionBlock.querySelectorAll('[data-row]').forEach((row) => {
+            const filled = [...row.querySelectorAll('textarea, select, input[type="date"], input[name$="-id"]')]
+                .some((field) => field.value.trim());
+            row.hidden = Boolean(allDelegated && !filled && !row.hasAttribute('data-manual-open'));
+            row.querySelectorAll('[data-manual-required]').forEach((field) => {
+                field.required = !delegated || filled;
+            });
+        });
+        actionBlock.querySelector('[data-section-count]').textContent =
+            actionBlock.querySelectorAll('[data-row]:not([hidden])').length;
+    };
+
     const syncAllPairs = () => {
-        form.querySelectorAll('[data-employee-pair]').forEach(syncPair);
+        form.querySelectorAll('[data-design-toggle]').forEach((toggle) => {
+            const author = toggle.closest('[data-row]').querySelector('[data-design-author]');
+            author.hidden = !toggle.checked;
+            author.querySelectorAll('select').forEach((select) => {
+                select.disabled = !toggle.checked;
+                select.required = toggle.checked;
+            });
+        });
+        form.querySelectorAll('[data-employee-pair]').forEach((pair) => {
+            if (!pair.closest('[hidden]')) syncPair(pair);
+        });
         form.querySelectorAll('[data-block="actions"] [data-row]').forEach(syncSplitOption);
+        syncManualRows();
     };
 
     form.addEventListener('click', (event) => {
@@ -127,11 +173,16 @@
         if (target.matches('[data-add-row]')) {
             const block = target.closest('[data-block]');
             const list = block.querySelector('[data-row-list]');
-            list.append(block.querySelector('[data-row-template]').content.cloneNode(true));
+            let added = block.dataset.block === 'actions' ? list.querySelector('[data-row][hidden]') : null;
+            if (!added) {
+                list.append(block.querySelector('[data-row-template]').content.cloneNode(true));
+                added = list.lastElementChild;
+            }
+            if (block.dataset.block === 'actions') added.setAttribute('data-manual-open', '');
             renumber(block);
             syncAllPairs();
             syncNonConformityOptions();
-            list.lastElementChild.querySelector('textarea').focus();
+            added.querySelector('textarea').focus();
             return;
         }
         if (target.matches('[data-remove-row]')) {
@@ -155,6 +206,7 @@
                 row.remove();
                 block.querySelector('[data-add-row]').focus();
             } else {
+                row.removeAttribute('data-manual-open');
                 // Cleared, not removed — and the hidden identity goes with the
                 // content: what is left is a new empty row, not the measure
                 // that used to be there.
@@ -199,6 +251,13 @@
     });
 
     form.addEventListener('change', (event) => {
+        if (event.target.matches('[data-design-toggle]')) {
+            syncAllPairs();
+            syncNonConformityOptions();
+            return;
+        }
+        if (event.target.matches('[data-non-conformity-select]')) syncNonConformityOptions();
+        syncManualRows();
         if (event.target.matches('[data-split-checkbox]')) {
             // Only the hint under it changes; nothing else in the editor
             // depends on how a measure will be executed.
@@ -222,6 +281,7 @@
         if (event.target.matches('[data-block="nonconformities"] textarea')) {
             syncNonConformityOptions();
         }
+        if (event.target.matches('[data-block] textarea')) syncManualRows();
     });
 
     // ------------------------------------------------------------ confirmation
@@ -271,6 +331,11 @@
             : '—');
         set('[data-smk-confirm-nonconformities]', String(filled('nonconformities')));
         set('[data-smk-confirm-actions]', String(filled('actions')));
+        const authors = [...form.querySelectorAll('[data-design-toggle]:checked')]
+            .map((toggle) => toggle.closest('[data-row]').querySelector('[data-employee-select]'))
+            .filter((select) => select.value)
+            .map((select) => select.selectedOptions[0].textContent.trim());
+        set('[data-smk-confirm-design]', authors.length ? authors.join(', ') : '—');
         set('[data-smk-confirm-assignees]', assignees.length ? assignees.join(', ') : '—');
     };
 

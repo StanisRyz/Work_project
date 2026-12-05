@@ -7,7 +7,7 @@
 {# The editor reuses the protocol editor's row styling; `smk.css` adds only what is СМК's own. #}
 <link rel="stylesheet" href="{% static 'css/protocols.css' %}?v=20261021-125">
 <link rel="stylesheet" href="{% static 'css/smk.css' %}?v=20261021-126">
-<link rel="stylesheet" href="{% static 'css/audit_workspaces.css' %}?v=1">
+<link rel="stylesheet" href="{% static 'css/audit_workspaces.css' %}?v=2">
 {% endblock %}
 
 {% block content %}
@@ -16,6 +16,11 @@
 
     <form class="protocol-editor audit-workspace__split smk-editor" method="post" action="{{ form_action }}" data-smk-form data-unsaved-guard{% if form.is_bound %}="dirty"{% endif %} data-draft-key="{{ user.pk }}:smk:{% if editing %}{{ source.pk }}:edit{% else %}new{% endif %}"{% if editing %} data-draft-base="{{ source.updated_at|date:'U' }}"{% endif %}>
         {% csrf_token %}
+        {% if editing %}
+            <input type="hidden" name="source_version" value="{{ form.source_version }}">
+        {% else %}
+            <input type="hidden" name="submission_key" value="{{ form.submission_key }}">
+        {% endif %}
 
         <div class="audit-workspace__main">
             <nav class="audit-workspace__jumps" aria-label="Разделы формы СМК">
@@ -95,6 +100,7 @@
                     <button class="link-button link-button--secondary link-button--compact protocol-section__add" type="button" data-add-row>+ Мероприятие</button>
                 </header>
                 <div class="protocol-section__body">
+                    <p class="smk-design-note" data-design-manual-note hidden>Для несоответствий с порученной разработкой готовое мероприятие появится после завершения задачи.</p>
                     <input type="hidden" name="actions-TOTAL_FORMS" value="{{ form.action_rows|length }}" data-total>
                     <div class="protocol-lines protocol-lines--numbered" data-row-list>
                         {% for row in form.action_rows %}
@@ -115,9 +121,10 @@
         <aside class="audit-workspace__side audit-workspace__surface" aria-labelledby="smk-submit-title">
             <h2 id="smk-submit-title">{% if editing %}Сохранение записи{% else %}Создание задач{% endif %}</h2>
             {% if editing %}
-                <p>Задачи будут переназначены только по изменённым мероприятиям.</p>
+                <p>Задачи будут переназначены по изменённым ручным мероприятиям. По новым несоответствиям можно поручить разработку КМ.</p>
             {% else %}
-                <p>По мероприятиям будут назначены задачи. Для выполнения каждой задачи СМК требуется вложение.</p>
+                <p>По готовым мероприятиям будут назначены задачи на исполнение. Если поручить разработку сотруднику, сначала он получит отдельную задачу.</p>
+                <p>Для завершения исполнения потребуется вложение.</p>
             {% endif %}
             <div class="audit-workspace__actions">
                 <button class="link-button" type="submit">{{ submit_label }}</button>
@@ -167,6 +174,8 @@
                     <dd data-smk-confirm-nonconformities>{{ confirmation.non_conformity_count|default:'0' }}</dd>
                     <dt>Корректирующих мероприятий</dt>
                     <dd data-smk-confirm-actions>{{ confirmation.action_count|default:'0' }}</dd>
+                    <dt>Разработка КМ поручена</dt>
+                    <dd data-smk-confirm-design>{% for name in confirmation.design_authors %}{{ name }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</dd>
                     <dt>Исполнители</dt>
                     <dd data-smk-confirm-assignees>{% for name in confirmation.assignees %}{{ name }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</dd>
                 </dl>
@@ -186,5 +195,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{% static 'js/smk_form.js' %}?v=20261205-1" defer></script>
+<script src="{% static 'js/smk_form.js' %}?v=20261205-2" defer></script>
 {% endblock %}

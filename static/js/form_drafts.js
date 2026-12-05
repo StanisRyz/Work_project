@@ -48,7 +48,7 @@
     const PENDING_KEY = 'quality-draft:v1:pending';
     const MAX_AGE_DAYS = 7;
     const SAVE_DELAY_MS = 800;
-    const SKIPPED_NAMES = new Set(['csrfmiddlewaretoken']);
+    const SKIPPED_NAMES = new Set(['csrfmiddlewaretoken', 'source_version', 'submission_key']);
     const SKIPPED_TYPES = new Set(['file', 'submit', 'button', 'reset', 'image', 'password']);
 
     const storage = (kind) => {

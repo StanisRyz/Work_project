@@ -106,7 +106,7 @@ def can_complete_task(task, user):
     the act itself. Stated once, in the one place both the view and the service
     ask.
     """
-    if task.is_routing_task:
+    if task.is_routing_task or task.source_type == Task.SourceType.SMK_DESIGN:
         return False
     return task.status.code == 'IN_PROGRESS' and (
         is_act_admin(user) or _is_assignee(task, user)
@@ -124,7 +124,7 @@ def completable_task_ids(task_ids, user):
     if not getattr(user, 'is_authenticated', False):
         return set()
     tasks = Task.objects.filter(pk__in=list(task_ids), status__code='IN_PROGRESS').exclude(
-        source_type__in=ROUTING_SOURCE_TYPES,
+        source_type__in=ROUTING_SOURCE_TYPES | {Task.SourceType.SMK_DESIGN},
     )
     if not is_act_admin(user):
         tasks = tasks.filter(assignees__user=user)
@@ -161,9 +161,14 @@ def can_reopen_task(task, user):
     So `COMPLETED` is the only status this answers `True` for, which also makes
     it the exact inverse of `can_complete_task()`: never both at once.
     """
-    if task.is_routing_task:
+    if task.is_routing_task or task.source_type == Task.SourceType.SMK_DESIGN:
         return False
     if task.status.code != 'COMPLETED':
+        return False
+    if (
+        task.source_type == Task.SourceType.SMK and task.smk_source.is_archived
+        and task.smk_action.non_conformity_id and hasattr(task.smk_action.non_conformity, 'design_task')
+    ):
         return False
     if is_act_admin(user):
         return True

@@ -90,6 +90,8 @@ class SmkSource(models.Model):
         verbose_name='Создал',
     )
     created_at = models.DateTimeField('Создан', auto_now_add=True)
+    # A replay of a confirmed delegated submission refers to the same record.
+    delegation_submission_key = models.UUIDField(null=True, unique=True, editable=False)
     updated_at = models.DateTimeField('Обновлен', auto_now=True)
     # Who put the record on the shelf and when. Kept next to `status` rather
     # than in a history table: there is exactly one transition and it happens
@@ -156,6 +158,8 @@ class SmkHistoryEvent(models.Model):
     class EventType(models.TextChoices):
         CREATED = 'CREATED', 'Запись СМК создана'
         TASK_CREATED = 'TASK_CREATED', 'Задача по мероприятию создана'
+        DESIGN_ASSIGNED = 'DESIGN_ASSIGNED', 'Назначена разработка КМ'
+        DESIGN_COMPLETED = 'DESIGN_COMPLETED', 'Разработка КМ завершена'
         ARCHIVED = 'ARCHIVED', 'Запись СМК помещена в архив'
         # Written by `update_smk_source()`, once per correction, naming both
         # the tasks it cancelled and the ones it created in their place. The

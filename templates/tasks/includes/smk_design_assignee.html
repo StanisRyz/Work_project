@@ -1,0 +1,18 @@
+<div class="protocol-assignee-row task-smk-design__pair" data-employee-picker-row data-employee-pair>
+    <label>
+        <span class="visually-hidden-label">Подразделение дополнительного ответственного</span>
+        <select name="extra_departments" data-department-select>
+            <option value="">Выберите подразделение</option>
+            {% include 'includes/department_options.html' with selected=assignee.department %}
+        </select>
+    </label>
+    <label>
+        <span class="visually-hidden-label">Дополнительный ответственный</span>
+        <select name="extra_users" data-employee-select>
+            <option value="">Выберите сотрудника</option>
+            {% include 'includes/employee_options.html' with selected=assignee.user %}
+        </select>
+    </label>
+    <button class="protocol-remove-button" type="button" data-employee-picker-remove aria-label="Удалить дополнительного ответственного">×</button>
+    <p class="protocol-pair-warning" data-pair-warning role="status" hidden></p>
+</div>

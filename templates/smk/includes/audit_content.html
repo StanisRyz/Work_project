@@ -25,7 +25,20 @@ on a `title` hides it from touch. `.user-text` keeps the wrapping guarantees of
         {% endcomment %}
         <ol class="smk-findings">
             {% for row in non_conformities %}
-                <li><span class="smk-findings__number">{{ row.item.number }}.</span><span class="user-text">{{ row.item.text }}</span></li>
+                <li>
+                    <span class="smk-findings__number">{{ row.item.number }}.</span>
+                    <div>
+                        <span class="user-text">{{ row.item.text }}</span>
+                        {% if row.design_task %}
+                            <p class="smk-design-note">
+                                {% if row.design_task.status.code == 'COMPLETED' %}КМ разработано{% else %}Ожидает разработки КМ{% endif %}
+                                · {{ row.design_task.individual_assignee|person_name }}
+                                · <a href="{% url 'tasks:detail' row.design_task.pk %}">Задача №{{ row.design_task.pk }}</a>
+                                {% if row.design_task.status.code != 'COMPLETED' %}до {{ row.design_task.due_date|date:'d.m.Y' }}{% endif %}
+                            </p>
+                        {% endif %}
+                    </div>
+                </li>
             {% endfor %}
         </ol>
     {% else %}

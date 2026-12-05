@@ -4,10 +4,11 @@ Reads only — every write stays in `smk/services.py`, and every permission in
 `smk/permissions.py`.
 """
 
-from django.db.models import Count, Q
+from django.db.models import Count, Exists, OuterRef, Q
 from django.utils import timezone
 
 from accounts.models import Department
+from tasks.models import Task
 
 from .models import SmkSource
 
@@ -71,10 +72,12 @@ def is_task_set_completed(tasks):
 # moment every live task is done, «В работе» until then — so the pill can never
 # claim work that is still open, and it goes back on its own if a task is
 # returned to work.
-def describe_smk_state(*, is_archived, is_completed=False):
+def describe_smk_state(*, is_archived, is_completed=False, pending_design=False):
     """`{'code', 'label'}` for the state pill. `code` drives `.status-badge--*`."""
     if is_archived:
         return {'code': 'archived', 'label': 'Архивировано'}
+    if pending_design:
+        return {'code': 'in_progress', 'label': 'Ожидает разработки КМ'}
     if is_completed:
         return {'code': 'completed', 'label': 'Выполнено'}
     return {'code': 'in_progress', 'label': 'В работе'}
@@ -124,7 +127,7 @@ def _in_tab(sources, tab):
     # annotations: done work exists and nothing is still open. `work` is its
     # complement within the live records, so no record can fall between the
     # two tabs or appear in both.
-    done = Q(completed_task_count__gt=0, open_task_count=0)
+    done = Q(completed_task_count__gt=0, open_task_count=0, pending_design=False)
     live = sources.filter(status=SmkSource.Status.ACTIVE)
     return live.filter(done) if tab == 'completed' else live.exclude(done)
 
@@ -170,6 +173,9 @@ def build_smk_list_state(params):
             ),
             completed_task_count=_COMPLETED_TASKS,
             open_task_count=_OPEN_TASKS,
+            pending_design=Exists(Task.objects.filter(
+                smk_source_id=OuterRef('pk'), source_type=Task.SourceType.SMK_DESIGN,
+            ).exclude(status__code='COMPLETED')),
         )
     )
     if selected['origin']:
@@ -217,6 +223,7 @@ def build_smk_list_state(params):
                 'next_due_date': _next_due_date(tasks),
                 'state': describe_smk_state(
                     is_archived=source.is_archived,
+                    pending_design=source.pending_design,
                     is_completed=(
                         source.completed_task_count > 0
                         and source.open_task_count == 0
@@ -247,12 +254,18 @@ def build_confirmation_summary(cleaned):
             label = user.get_full_name() or user.username
             if label not in assignees:
                 assignees.append(label)
+    design_authors = [
+        user.get_full_name() or user.username
+        for row in cleaned['non_conformities']
+        if (user := row.get('design_author')) is not None
+    ]
     return {
         'origin_label': SmkSource.Origin(cleaned['origin']).label,
         'audit_date': cleaned['audit_date'],
         'department_label': str(cleaned['department']),
         'non_conformity_count': len(cleaned['non_conformities']),
         'action_count': len(cleaned['actions']),
+        **({'design_authors': design_authors} if design_authors else {}),
         'assignees': assignees,
     }
 
@@ -308,8 +321,6 @@ def get_cancelled_smk_tasks(source):
     left alone has no cancelled task, so nothing an исполнитель still holds can
     appear here. Nothing is deleted, so this list only grows.
     """
-    from tasks.models import Task
-
     return list(
         Task.objects.filter(
             source_type=Task.SourceType.SMK,
@@ -345,6 +356,17 @@ def get_source_detail(source):
             'assignees__user', 'tasks__status', 'tasks__individual_assignee',
         )
     ]
+    findings = source.current_non_conformities.select_related(
+        'design_task__status', 'design_task__individual_assignee',
+    )
+    finding_rows = [
+        {'item': finding, 'design_task': getattr(finding, 'design_task', None)}
+        for finding in findings
+    ]
+    pending_design = any(
+        row['design_task'] and row['design_task'].status.code != 'COMPLETED'
+        for row in finding_rows
+    )
     # What «Количество задач» in the information card counts: the real tasks
     # that exist, not the measures that should have produced them. A split
     # measure contributes one per исполнитель, which is what a reader counts on
@@ -355,9 +377,7 @@ def get_source_detail(source):
         # is the state of the measures that name it, and a second answer here
         # could only disagree with them. The wrapper stays so the template
         # keeps one shape to read.
-        'non_conformities': [
-            {'item': finding} for finding in source.current_non_conformities
-        ],
+        'non_conformities': finding_rows,
         'actions': rows,
         'task_count': sum(len(row['tasks']) for row in rows),
         # «1 из 3 выполнено», the registry's «Выполнено» column for this one
@@ -370,6 +390,7 @@ def get_source_detail(source):
         # «Выполнено» costs no extra query here.
         'state': describe_smk_state(
             is_archived=source.is_archived,
+            pending_design=pending_design,
             is_completed=is_task_set_completed(
                 [task for row in rows for task in row['tasks']]
             ),

@@ -134,4 +134,24 @@
         if (list) initialiseRegistry(list);
         initialiseStatement();
     });
+
+    const design = document.querySelector('[data-smk-design-result]');
+    if (design) {
+        // Keep blank optional employee fields paired with their department rows.
+        design.addEventListener('formdata', (event) => {
+            event.formData.delete('extra_users');
+            design.querySelectorAll('[name="extra_users"]').forEach((select) => {
+                event.formData.append('extra_users', select.value);
+            });
+        });
+        design.addEventListener('click', (event) => {
+            const remove = event.target.closest('[data-employee-picker-remove]');
+            if (!remove) return;
+            const row = remove.closest('[data-employee-picker-row]');
+            const neighbor = row.nextElementSibling || row.previousElementSibling;
+            const next = neighbor?.querySelector('[data-department-select]')
+                || design.querySelector('[data-employee-picker-add]');
+            queueMicrotask(() => next.focus());
+        });
+    }
 })();

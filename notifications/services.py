@@ -356,7 +356,7 @@ def notify_smk_task_assigned(task, actor, assignees):
     """
     from tasks.models import Task
 
-    if task.source_type != Task.SourceType.SMK:
+    if task.source_type not in (Task.SourceType.SMK, Task.SourceType.SMK_DESIGN):
         raise ValueError('Уведомление СМК создаётся только для задачи по записи СМК.')
     return create_notifications(
         event_type=Notification.EventType.SMK_TASK_ASSIGNED,
@@ -1236,6 +1236,12 @@ def _task_event_text(event_type, task, context=None):
         )
     if event_type == Notification.EventType.SMK_TASK_ASSIGNED:
         label = task.smk_source.label
+        if task.smk_design_finding_id:
+            return NotificationText(
+                f'Назначена разработка КМ по записи {label}',
+                f'Вам поручено разработать корректирующее мероприятие по записи {label}.',
+                'Откройте задачу и заполните мероприятие, срок и исполнителей.',
+            )
         return NotificationText(
             f'Назначена задача по записи {label}',
             f'Вы назначены исполнителем корректирующего мероприятия по записи {label}.',

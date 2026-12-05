@@ -10,6 +10,7 @@ urlpatterns = [
     path('list-fragment/', views.task_list_fragment, name='list_fragment'),
     path('<int:pk>/', views.task_detail, name='detail'),
     path('<int:pk>/complete/', views.complete_task_view, name='complete'),
+    path('<int:pk>/complete-smk-design/', views.complete_smk_design_view, name='complete_smk_design'),
     path('<int:pk>/reopen/', views.task_reopen, name='reopen'),
     path('<int:pk>/attachments/add/', views.task_add_attachment, name='add_attachment'),
     path(
