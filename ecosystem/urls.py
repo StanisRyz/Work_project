@@ -17,7 +17,7 @@ Including another URLconf
 from django.contrib import admin
 from django.urls import include, path, re_path
 
-from . import health
+from . import guide_urls, health
 from .legacy_urls import legacy_prefix_alias
 
 urlpatterns = [
@@ -51,6 +51,7 @@ urlpatterns = [
     # The documentation library is its own top-level section: one navigation
     # item that opens the file browser directly, with no submenu.
     path('documents/', include('documents.urls')),
+    path('guide/', include(guide_urls)),
 
     # Infrastructure stays outside that hierarchy. «Сообщить об ошибке» is
     # part of it rather than of «Качество»: it is about the application, not

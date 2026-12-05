@@ -1,0 +1,78 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/guide.css' %}?v=2">{% endblock %}
+{% block content %}
+<div class="guide">
+    <header class="guide-intro">
+        <h1>Пособие</h1>
+        <p>Выберите роль или работу, чтобы узнать, что делать и кому перейдёт задача.</p>
+    </header>
+    {% if not filtered %}
+        <div class="guide-start">
+            <div><h2>{{ start.title }}</h2><p>{{ start.summary }}</p></div>
+            <a class="link-button" href="{% url 'guide:scenario' start.slug %}">Начать знакомство</a>
+        </div>
+    {% endif %}
+    <form class="guide-filter" method="get" action="{% url 'guide:index' %}" role="search" aria-label="Поиск по пособию">
+        <div class="guide-filter-field">
+            <label for="guide-query">Поиск по пособию</label>
+            <input id="guide-query" type="search" name="q" value="{{ query }}" placeholder="Например, вернуть акт в ТО" maxlength="100">
+        </div>
+        <div class="guide-filter-field">
+            <label for="guide-role">Роль</label>
+            <select id="guide-role" name="role">
+                <option value="">Все роли</option>
+                <optgroup label="Роль профиля">
+                    {% for code, name in profile_roles %}<option value="{{ code }}"{% if role == code %} selected{% endif %}>{{ name }}</option>{% endfor %}
+                </optgroup>
+                <optgroup label="Роль в конкретной работе">
+                    {% for code, name in work_roles %}<option value="{{ code }}"{% if role == code %} selected{% endif %}>{{ name }}</option>{% endfor %}
+                </optgroup>
+            </select>
+        </div>
+        <div class="guide-filter-field">
+            <label for="guide-work">Работа</label>
+            <select id="guide-work" name="work">
+                <option value="">Вся работа</option>
+                {% for code, name in works %}<option value="{{ code }}"{% if work == code %} selected{% endif %}>{{ name }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="guide-filter-actions">
+            <button type="submit" class="link-button">Найти</button>
+            {% if filtered %}<a href="{% url 'guide:index' %}">Сбросить</a>{% endif %}
+        </div>
+    </form>
+    {% if filtered %}<p class="guide-result-count">Найдено {{ result_count }}</p>{% endif %}
+    {% if groups %}
+        <div class="guide-catalogue">
+            <nav class="guide-toc" aria-label="Оглавление пособия">
+                <strong>Разделы</strong>
+                {% for code, name, scenarios in groups %}<a href="#guide-work-{{ code }}">{{ name }} <span>{{ scenarios|length }}</span></a>{% endfor %}
+            </nav>
+            <div class="guide-groups">
+                {% for code, name, scenarios in groups %}
+                    <section class="guide-group" aria-labelledby="guide-work-{{ code }}">
+                        <h2 id="guide-work-{{ code }}">{{ name }}</h2>
+                        <div class="guide-grid">
+                            {% for scenario in scenarios %}
+                                <article class="guide-card">
+                                    {% if scenario.has_frames %}<span class="guide-category">Тренажёр</span>{% endif %}
+                                    <h3><a href="{% url 'guide:scenario' scenario.slug %}{{ filter_query }}">{{ scenario.title }}</a></h3>
+                                    <p>{{ scenario.summary }}</p>
+                                    {% if not scenario.common %}
+                                        <ul class="guide-roles" aria-label="Роли">
+                                            {% for name in scenario.role_labels %}<li>{{ name }}</li>{% endfor %}
+                                        </ul>
+                                    {% endif %}
+                                </article>
+                            {% endfor %}
+                        </div>
+                    </section>
+                {% endfor %}
+            </div>
+        </div>
+    {% else %}
+        <p class="guide-empty">Сценариев по выбранным условиям пока нет. Попробуйте другой запрос или роль.</p>
+    {% endif %}
+</div>
+{% endblock %}

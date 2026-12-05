@@ -1,0 +1,98 @@
+{% extends 'base.html' %}
+{% load static l10n %}
+{% block title %}{{ scenario.title }} · Пособие{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/guide.css' %}?v=2">{% endblock %}
+{% block scripts %}{% if not text_mode %}<script src="{% static 'js/guide.js' %}?v=2" defer></script>{% endif %}{% endblock %}
+{% block content %}
+<div class="guide guide-scenario">
+    <nav aria-label="Навигация по пособию" class="guide-local-nav">
+        <a href="{% url 'guide:index' %}{{ filter_query }}">{% if filter_query %}← Результаты поиска{% else %}← Все сценарии{% endif %}</a>
+        {% if scenario.has_frames %}
+            {% if text_mode %}<a href="{% url 'guide:scenario' scenario.slug %}{{ filter_query }}">Тренажёр со снимками</a>
+            {% else %}<a href="{{ text_query }}">Текстовая версия</a>{% endif %}
+        {% endif %}
+    </nav>
+    <header class="guide-intro">
+        <p class="guide-category">{{ scenario.work_label }}</p>
+        <h1>{{ scenario.title }}</h1>
+        <p>{{ scenario.summary }}</p>
+        {% if not text_mode %}<p class="guide-safe">Учебные снимки. Нажатия не меняют записи в системе.</p>{% endif %}
+    </header>
+    <div {% if not text_mode %}data-guide-player{% endif %}>
+        <div class="guide-player-controls" data-guide-controls hidden>
+            <div class="guide-control-group">
+                <button type="button" class="link-button link-button--secondary" data-guide-back>Назад</button>
+                <button type="button" class="link-button" data-guide-next>Дальше</button>
+                <button type="button" class="guide-text-button" data-guide-restart>Сначала</button>
+                <button type="button" class="guide-text-button" data-guide-summary>Итог</button>
+            </div>
+            <span data-guide-count class="guide-step-count" role="status"></span>
+        </div>
+        <div class="guide-catalogue guide-reading">
+            <nav class="guide-toc" aria-label="Оглавление сценария">
+                <strong>Шаги</strong>
+                {% for step in scenario.steps %}
+                    <a href="#guide-step-{{ forloop.counter }}" data-guide-jump="{{ forloop.counter0 }}">{{ forloop.counter }}. {{ step.title }}</a>
+                {% endfor %}
+                <a href="#guide-result" data-guide-jump="{{ scenario.steps|length }}">Итог</a>
+            </nav>
+            <div class="guide-steps">
+                {% for step in scenario.steps %}
+                    <article class="guide-step{% if text_mode or not step.shot %} guide-step--text{% endif %}" data-guide-step
+                             aria-labelledby="guide-step-{{ forloop.counter }}">
+                        <div class="guide-instruction">
+                            {% if step.actor %}<p class="guide-actor">{{ step.actor }}</p>{% endif %}
+                            <h2 id="guide-step-{{ forloop.counter }}" tabindex="-1">{{ forloop.counter }}. {{ step.title }}</h2>
+                            <p>{{ step.body }}</p>
+                            {% if step.checks %}
+                                <ul>{% for check in step.checks %}<li>{{ check }}</li>{% endfor %}</ul>
+                            {% endif %}
+                            {% if step.handoff %}
+                                <div class="guide-handoff"><strong>Что произойдёт дальше</strong><p>{{ step.handoff }}</p></div>
+                            {% endif %}
+                        </div>
+                        {% if step.shot and not text_mode %}
+                            <figure class="guide-illustration">
+                                <div class="guide-frame">
+                                    <img src="{% static step.shot.path %}" alt="{{ step.shot.alt }}" width="{{ step.shot.width|unlocalize }}"
+                                         height="{{ step.shot.height|unlocalize }}"{% if not forloop.first %} loading="lazy"{% endif %} decoding="async">
+                                    <button type="button" class="guide-hotspot" data-guide-hotspot hidden
+                                            style="--spot-x:{{ step.shot.x|unlocalize }}%;--spot-y:{{ step.shot.y|unlocalize }}%;--spot-w:{{ step.shot.w|unlocalize }}%;--spot-h:{{ step.shot.h|unlocalize }}%"
+                                            aria-label="Попробовать на снимке. {{ step.shot.target }}"></button>
+                                </div>
+                                <figcaption>
+                                    <span>{{ step.shot.target }}</span>
+                                    <button type="button" class="guide-text-button" data-guide-enlarge hidden>Увеличить снимок</button>
+                                </figcaption>
+                            </figure>
+                        {% endif %}
+                    </article>
+                {% endfor %}
+                <section class="guide-result" data-guide-step data-guide-result aria-labelledby="guide-result">
+                    <h2 id="guide-result" tabindex="-1">Итог</h2>
+                    <p>{{ scenario.result }}</p>
+                    {% if related %}
+                        <h3>Продолжить по маршруту</h3>
+                        <ul>{% for next in related %}<li><a href="{% url 'guide:scenario' next.slug %}{{ filter_query }}">{{ next.title }}</a></li>{% endfor %}</ul>
+                    {% endif %}
+                    {% if scenario.live %}
+                        <div class="guide-live">
+                            <strong>Рабочий раздел</strong>
+                            <p><a href="{% url scenario.live.url %}">{{ scenario.live.label }}</a>. Доступ и действия зависят от ваших прав.</p>
+                        </div>
+                    {% endif %}
+                </section>
+            </div>
+        </div>
+        {% if not text_mode %}
+            <dialog class="guide-dialog" data-guide-dialog aria-labelledby="guide-dialog-title">
+                <div class="guide-dialog-bar">
+                    <h2 id="guide-dialog-title">Учебный снимок</h2>
+                    <button type="button" class="link-button link-button--secondary" data-guide-close>Закрыть</button>
+                </div>
+                <img alt="" data-guide-large>
+            </dialog>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
