@@ -314,10 +314,20 @@
         const total = formset.querySelector('input[name$="-TOTAL_FORMS"]');
         const wanted = Number.parseInt(savedValue(fields, total && total.name), 10);
         const blocks = () => formset.querySelectorAll('.defect-form-block');
+        const add = formset.querySelector('[data-add-defect]');
+        if (!add || !Number.isFinite(wanted) || blocks().length >= wanted) return;
+        // «Добавить дефект» is disabled before selecting the first workshop.
+        // Restore that dependency before asking the act editor for new rows.
+        const firstWorkshop = blocks()[0]?.querySelector('select[name$="-workshop"]');
+        const savedWorkshop = firstWorkshop && savedValue(fields, firstWorkshop.name);
+        if (savedWorkshop && [...firstWorkshop.options].some((option) => option.value === savedWorkshop)) {
+            firstWorkshop.value = savedWorkshop;
+            firstWorkshop.dispatchEvent(new Event('change', { bubbles: true }));
+        }
         let guard = 200;
-        while (Number.isFinite(wanted) && blocks().length < wanted && guard > 0) {
+        while (blocks().length < wanted && !add.disabled && guard > 0) {
             guard -= 1;
-            press(formset.querySelector('[data-add-defect]'));
+            press(add);
         }
     };
 

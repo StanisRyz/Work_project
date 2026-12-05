@@ -139,12 +139,14 @@ class ActViewTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertNotIn('pattern', response.context['form'].fields['nomenclature'].widget.attrs)
-        self.assertContains(response, 'js/act_create.js?v=20261031-2')
+        self.assertContains(response, 'js/act_create.js?v=20261205-1')
         self.assertContains(response, 'Создание акта')
         self.assertContains(response, 'Операционный контроль')
         self.assertContains(response, 'class="act-form-section act-defect-section"', html=False)
         self.assertContains(response, 'class="act-form-page__back"', html=False)
         self.assertContains(response, 'data-defect-count')
+        self.assertContains(response, 'data-defect-nav hidden')
+        self.assertContains(response, 'data-defect-nav-list')
         # The browser gets its workshop rules from the backend, never its own copy.
         self.assertContains(response, 'id="defect-workshop-profiles"', html=False)
         self.assertContains(response, 'data-defect-code="SIZE_NONCONFORMITY"', html=False)

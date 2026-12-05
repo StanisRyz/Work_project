@@ -6,7 +6,7 @@
 {% block extra_head %}
 {# The editor reuses the protocol editor's row styling; `smk.css` adds only what is СМК's own. #}
 <link rel="stylesheet" href="{% static 'css/protocols.css' %}?v=20261021-125">
-<link rel="stylesheet" href="{% static 'css/smk.css' %}?v=20261021-126">
+<link rel="stylesheet" href="{% static 'css/smk.css' %}?v=20261205-1">
 <link rel="stylesheet" href="{% static 'css/audit_workspaces.css' %}?v=2">
 {% endblock %}
 
@@ -74,47 +74,56 @@
                 </div>
             </section>
 
-            <section class="protocol-section audit-workspace__surface" id="smk-findings" tabindex="-1" aria-labelledby="smk-findings-title" data-block="nonconformities">
-                <header class="audit-workspace__section-head">
-                    <h2 id="smk-findings-title">Выявленные несоответствия</h2>
-                    <span class="protocol-section__count" data-section-count>{{ form.non_conformity_rows|length }}</span>
-                    <button class="link-button link-button--secondary link-button--compact protocol-section__add" type="button" data-add-row>+ Несоответствие</button>
-                </header>
-                <div class="protocol-section__body">
-                    <input type="hidden" name="nonconformities-TOTAL_FORMS" value="{{ form.non_conformity_rows|length }}" data-total>
-                    <div class="protocol-lines protocol-lines--numbered" data-row-list>
-                        {% for row in form.non_conformity_rows %}
-                            {% include 'smk/includes/nonconformity_row.html' %}
-                        {% endfor %}
-                    </div>
-                    <template data-row-template>
-                        {% include 'smk/includes/nonconformity_row.html' with row=empty_row %}
-                    </template>
-                </div>
-            </section>
+            <div class="smk-master" data-smk-editor-master>
+                <aside class="smk-master__rail" data-smk-editor-rail hidden aria-labelledby="smk-editor-rail-title">
+                    <h2 id="smk-editor-rail-title">Несоответствия</h2>
+                    <div class="smk-master__choices" data-smk-choices aria-label="Выбор несоответствия" role="group"></div>
+                    <button class="link-button link-button--secondary link-button--compact protocol-section__add" type="button" data-add-row data-smk-add-finding>+ Несоответствие</button>
+                </aside>
+                <div class="smk-master__body">
+                    <section class="protocol-section audit-workspace__surface" id="smk-findings" tabindex="-1" aria-labelledby="smk-findings-title" data-block="nonconformities">
+                        <header class="audit-workspace__section-head">
+                            <h2 id="smk-findings-title">Выявленные несоответствия</h2>
+                            <span class="protocol-section__count" data-section-count>{{ form.non_conformity_rows|length }}</span>
+                        </header>
+                        <div class="protocol-section__body">
+                            <input type="hidden" name="nonconformities-TOTAL_FORMS" value="{{ form.non_conformity_rows|length }}" data-total>
+                            <div class="protocol-lines protocol-lines--numbered" data-row-list>
+                                {% for row in form.non_conformity_rows %}
+                                    {% include 'smk/includes/nonconformity_row.html' %}
+                                {% endfor %}
+                            </div>
+                            <template data-row-template>
+                                {% include 'smk/includes/nonconformity_row.html' with row=empty_row %}
+                            </template>
+                        </div>
+                    </section>
 
-            <section class="protocol-section audit-workspace__surface" id="smk-measures" tabindex="-1" aria-labelledby="smk-measures-title" data-block="actions">
-                <header class="audit-workspace__section-head">
-                    <h2 id="smk-measures-title">Корректирующие мероприятия</h2>
-                    <span class="protocol-section__count" data-section-count>{{ form.action_rows|length }}</span>
-                    <button class="link-button link-button--secondary link-button--compact protocol-section__add" type="button" data-add-row>+ Мероприятие</button>
-                </header>
-                <div class="protocol-section__body">
-                    <p class="smk-design-note" data-design-manual-note hidden>Для несоответствий с порученной разработкой готовое мероприятие появится после завершения задачи.</p>
-                    <input type="hidden" name="actions-TOTAL_FORMS" value="{{ form.action_rows|length }}" data-total>
-                    <div class="protocol-lines protocol-lines--numbered" data-row-list>
-                        {% for row in form.action_rows %}
-                            {% include 'smk/includes/action_row.html' %}
-                        {% endfor %}
-                    </div>
-                    <template data-row-template>
-                        {% include 'smk/includes/action_row.html' with row=empty_action_row %}
-                    </template>
-                    <template data-assignee-template>
-                        {% include 'smk/includes/assignee_row.html' with assignee=empty_assignee action_index=0 %}
-                    </template>
+                    <section class="protocol-section audit-workspace__surface" id="smk-measures" tabindex="-1" aria-labelledby="smk-measures-title" data-block="actions">
+                        <header class="audit-workspace__section-head">
+                            <h2 id="smk-measures-title">Корректирующие мероприятия</h2>
+                            <span class="protocol-section__count" data-section-count>{{ form.action_rows|length }}</span>
+                            <button class="link-button link-button--secondary link-button--compact protocol-section__add" type="button" data-add-row>+ Мероприятие</button>
+                        </header>
+                        <div class="protocol-section__body">
+                            <p class="smk-design-note" data-design-manual-note hidden>Готовое мероприятие появится после завершения задачи на разработку.</p>
+                            <p class="smk-block__empty" data-smk-group-empty hidden>По этому несоответствию ещё нет мероприятий.</p>
+                            <input type="hidden" name="actions-TOTAL_FORMS" value="{{ form.action_rows|length }}" data-total>
+                            <div class="protocol-lines protocol-lines--numbered" data-row-list>
+                                {% for row in form.action_rows %}
+                                    {% include 'smk/includes/action_row.html' %}
+                                {% endfor %}
+                            </div>
+                            <template data-row-template>
+                                {% include 'smk/includes/action_row.html' with row=empty_action_row %}
+                            </template>
+                            <template data-assignee-template>
+                                {% include 'smk/includes/assignee_row.html' with assignee=empty_assignee action_index=0 %}
+                            </template>
+                        </div>
+                    </section>
                 </div>
-            </section>
+            </div>
 
         </div>
 
@@ -195,5 +204,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{% static 'js/smk_form.js' %}?v=20261205-2" defer></script>
+<script src="{% static 'js/smk_form.js' %}?v=20261205-3" defer></script>
 {% endblock %}

@@ -5,7 +5,7 @@
 {% block title %}{{ source.label }} · СМК{% endblock %}
 
 {% block extra_head %}
-<link rel="stylesheet" href="{% static 'css/smk.css' %}?v=20261021-126">
+<link rel="stylesheet" href="{% static 'css/smk.css' %}?v=20261205-1">
 <link rel="stylesheet" href="{% static 'css/audit_workspaces.css' %}?v=2">
 {% endblock %}
 
@@ -108,4 +108,9 @@ describe different work.
 {% endif %}
 </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+{{ block.super }}
+<script src="{% static 'js/smk_detail.js' %}?v=20261205-1" defer></script>
 {% endblock %}

@@ -129,27 +129,167 @@
         if (on) on.hidden = !toggle.checked;
     };
 
-    const isDelegated = () => Boolean(form.querySelector('[data-design-toggle]:checked, [data-design-locked]'));
+    const master = form.querySelector('[data-smk-editor-master]');
+    const findingsBlock = form.querySelector('[data-block="nonconformities"]');
+    const actionsBlock = form.querySelector('[data-block="actions"]');
+    const rail = master.querySelector('[data-smk-editor-rail]');
+    const choices = rail.querySelector('[data-smk-choices]');
+    const addAction = actionsBlock.querySelector('[data-add-row]');
+    const delegationNote = actionsBlock.querySelector('[data-design-manual-note]');
+    const emptyNote = actionsBlock.querySelector('[data-smk-group-empty]');
+    const buttons = new WeakMap();
+    let activeFinding;
+    let groupChoice;
+
+    const findingText = (row) => row.querySelector('textarea').value.trim();
+    const actionLink = (row) => row.querySelector('[data-non-conformity-select]').value;
+    const wantsDesign = (row) => Boolean(row &&
+        (row.hasAttribute('data-design-locked') || row.querySelector('[data-design-toggle]')?.checked));
+    const rowFilled = (row) => [...row.querySelectorAll('textarea, select, input[type="date"], input[name$="-id"]')]
+        .some((field) => field.value.trim());
+
+    const chosenFinding = (row, findings = rowsOf(findingsBlock)) => {
+        if (actionLink(row) === '') return null;
+        return findings[Number(actionLink(row))] || null;
+    };
+
+    const choiceButton = (row) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'smk-master__choice';
+        button.setAttribute('aria-controls', 'smk-findings smk-measures');
+        const title = document.createElement('strong');
+        const snippet = document.createElement('span');
+        snippet.className = 'smk-master__snippet';
+        button.append(title, snippet, document.createElement('small'));
+        button.addEventListener('click', () => {
+            activeFinding = row;
+            syncMaster();
+        });
+        return button;
+    };
+
+    const syncMaster = () => {
+        const findings = rowsOf(findingsBlock);
+        const actions = rowsOf(actionsBlock);
+        const grouped = new Map();
+        actions.filter((row) => !row.hidden).forEach((row) => {
+            const finding = chosenFinding(row, findings);
+            if (!grouped.has(finding)) grouped.set(finding, []);
+            grouped.get(finding).push(row);
+        });
+        if (activeFinding === undefined || (activeFinding && !findings.includes(activeFinding))) {
+            activeFinding = findings[0] || null;
+        }
+        const desired = findings.map((row, index) => {
+            if (!buttons.has(row)) buttons.set(row, choiceButton(row));
+            const button = buttons.get(row);
+            const linked = grouped.get(row) || [];
+            const error = row.querySelector('.field-error') ||
+                linked.some((action) => action.querySelector('.field-error'));
+            button.children[0].textContent = `Несоответствие №${index + 1}`;
+            const excerpt = findingText(row);
+            button.children[1].textContent = excerpt.length > 140 ? `${excerpt.slice(0, 140)}…`
+                : excerpt || 'Текст пока не введён';
+            button.children[2].textContent = error ? 'Проверьте поля'
+                : row.dataset.smkDesignState === 'ready' ? 'КМ разработано'
+                    : wantsDesign(row) ? 'Разработка КМ поручена'
+                    : `КМ: ${linked.length}`;
+            button.setAttribute('aria-pressed', String(row === activeFinding));
+            button.toggleAttribute('data-smk-error', Boolean(error));
+            row.toggleAttribute('data-smk-other', row !== activeFinding);
+            row.querySelector('.protocol-line__number').dataset.smkNumber = index + 1;
+            return button;
+        });
+        groupChoice ||= choiceButton(null);
+        groupChoice.children[0].textContent = 'КМ без привязки';
+        groupChoice.children[1].textContent = 'Общие для записи';
+        const general = grouped.get(null) || [];
+        const generalError = general.some((row) => row.querySelector('.field-error'));
+        groupChoice.children[2].textContent = generalError ? 'Проверьте поля' : `КМ: ${general.length}`;
+        groupChoice.toggleAttribute('data-smk-error', generalError);
+        groupChoice.setAttribute('aria-pressed', String(activeFinding === null));
+        desired.push(groupChoice);
+        [...choices.children].filter((button) => !desired.includes(button)).forEach((button) => button.remove());
+        desired.forEach((button, index) => {
+            if (choices.children[index] !== button) choices.insertBefore(button, choices.children[index] || null);
+        });
+
+        findingsBlock.toggleAttribute('data-smk-other', activeFinding === null);
+        const delegated = wantsDesign(activeFinding);
+        let visible = 0;
+        actions.forEach((row, index) => {
+            const matches = chosenFinding(row, findings) === activeFinding;
+            row.toggleAttribute('data-smk-other', !matches);
+            row.querySelector('.protocol-line__number').dataset.smkNumber = index + 1;
+            if (matches && !row.hidden) visible += 1;
+        });
+        actionsBlock.querySelector('[data-section-count]').textContent = visible;
+        delegationNote.hidden = !delegated;
+        delegationNote.textContent = activeFinding?.dataset.smkDesignState === 'ready'
+            ? 'КМ уже разработано. Его можно посмотреть в карточке записи.'
+            : 'Готовое мероприятие появится после завершения задачи на разработку.';
+        emptyNote.hidden = visible > 0 || delegated;
+        emptyNote.textContent = activeFinding
+            ? findingText(activeFinding)
+                ? 'По этому несоответствию ещё нет мероприятий.'
+                : 'Сначала опишите несоответствие, затем добавьте мероприятия.'
+            : 'Общих мероприятий без привязки нет.';
+        // A saved delegated finding has its resulting measure on the audit tab,
+        // not in the manual edit form. No manual measure can be added to it.
+        addAction.disabled = Boolean(activeFinding && (delegated || !findingText(activeFinding)));
+    };
+
+    form.querySelector('a[href="#smk-findings"]')?.addEventListener('click', () => {
+        if (activeFinding === null) {
+            activeFinding = rowsOf(findingsBlock)[0] || null;
+            syncMaster();
+        }
+    });
+
+    choices.addEventListener('keydown', (event) => {
+        const options = [...choices.children];
+        const from = options.indexOf(event.target);
+        if (from < 0) return;
+        let to;
+        switch (event.key) {
+            case 'ArrowDown': to = Math.min(from + 1, options.length - 1); break;
+            case 'ArrowUp': to = Math.max(from - 1, 0); break;
+            case 'Home': to = 0; break;
+            case 'End': to = options.length - 1; break;
+            default: return;
+        }
+        event.preventDefault();
+        options[to].focus();
+    });
+
+    const revealRow = (field) => {
+        const row = field.closest('[data-row]');
+        if (!row) return false;
+        const block = row.closest('[data-block]');
+        activeFinding = block === findingsBlock ? row : chosenFinding(row);
+        syncMaster();
+        return true;
+    };
+    let invalidBatch = false;
+    form.addEventListener('invalid', (event) => {
+        // Reveal the first invalid control before the native browser validator
+        // tries to focus it. Other controls in this same pass must not move us.
+        if (invalidBatch) return;
+        invalidBatch = true;
+        queueMicrotask(() => { invalidBatch = false; });
+        revealRow(event.target);
+    }, true);
 
     const syncManualRows = () => {
-        const delegated = isDelegated();
-        const findings = [...form.querySelectorAll('[data-block="nonconformities"] [data-row]')]
-            .filter((row) => row.querySelector('textarea').value.trim());
-        const allDelegated = delegated && findings.length && findings.every((row) =>
-            row.hasAttribute('data-design-locked') || row.querySelector('[data-design-toggle]')?.checked
-        );
-        form.querySelector('[data-design-manual-note]').hidden = !delegated;
-        const actionBlock = form.querySelector('[data-block="actions"]');
-        actionBlock.querySelectorAll('[data-row]').forEach((row) => {
-            const filled = [...row.querySelectorAll('textarea, select, input[type="date"], input[name$="-id"]')]
-                .some((field) => field.value.trim());
-            row.hidden = Boolean(allDelegated && !filled && !row.hasAttribute('data-manual-open'));
+        rowsOf(actionsBlock).forEach((row) => {
+            const filled = rowFilled(row);
+            row.hidden = !filled && !row.hasAttribute('data-manual-open') && !row.querySelector('.field-error');
             row.querySelectorAll('[data-manual-required]').forEach((field) => {
-                field.required = !delegated || filled;
+                field.required = filled;
             });
         });
-        actionBlock.querySelector('[data-section-count]').textContent =
-            actionBlock.querySelectorAll('[data-row]:not([hidden])').length;
+        syncMaster();
     };
 
     const syncAllPairs = () => {
@@ -171,17 +311,24 @@
     form.addEventListener('click', (event) => {
         const target = event.target;
         if (target.matches('[data-add-row]')) {
-            const block = target.closest('[data-block]');
+            const block = target.hasAttribute('data-smk-add-finding') ? findingsBlock : target.closest('[data-block]');
             const list = block.querySelector('[data-row-list]');
-            let added = block.dataset.block === 'actions' ? list.querySelector('[data-row][hidden]') : null;
+            let added = block === actionsBlock ? rowsOf(block).find((row) => row.hidden && !rowFilled(row)) : null;
             if (!added) {
                 list.append(block.querySelector('[data-row-template]').content.cloneNode(true));
                 added = list.lastElementChild;
             }
-            if (block.dataset.block === 'actions') added.setAttribute('data-manual-open', '');
+            if (block === actionsBlock) {
+                added.setAttribute('data-manual-open', '');
+                const select = added.querySelector('[data-non-conformity-select]');
+                select.dataset.selected = activeFinding ? String(rowsOf(findingsBlock).indexOf(activeFinding)) : '';
+            } else {
+                activeFinding = added;
+            }
             renumber(block);
             syncAllPairs();
             syncNonConformityOptions();
+            syncMaster();
             added.querySelector('textarea').focus();
             return;
         }
@@ -204,7 +351,7 @@
                     });
                 }
                 row.remove();
-                block.querySelector('[data-add-row]').focus();
+                if (block === findingsBlock) activeFinding = rowsOf(block)[Math.min(rows.indexOf(row), rows.length - 2)];
             } else {
                 row.removeAttribute('data-manual-open');
                 // Cleared, not removed — and the hidden identity goes with the
@@ -227,6 +374,9 @@
             renumber(block);
             syncAllPairs();
             syncNonConformityOptions();
+            syncMaster();
+            if (block === findingsBlock) (buttons.get(activeFinding) || groupChoice).focus();
+            else (addAction.disabled ? groupChoice : addAction).focus();
             return;
         }
         if (target.matches('[data-add-assignee]')) {
@@ -254,9 +404,14 @@
         if (event.target.matches('[data-design-toggle]')) {
             syncAllPairs();
             syncNonConformityOptions();
+            syncMaster();
             return;
         }
-        if (event.target.matches('[data-non-conformity-select]')) syncNonConformityOptions();
+        if (event.target.matches('[data-non-conformity-select]')) {
+            syncNonConformityOptions();
+            revealRow(event.target);
+            event.target.focus();
+        }
         syncManualRows();
         if (event.target.matches('[data-split-checkbox]')) {
             // Only the hint under it changes; nothing else in the editor
@@ -369,6 +524,17 @@
     }
 
     blocks.forEach(renumber);
-    syncAllPairs();
     syncNonConformityOptions();
+    syncAllPairs();
+    master.setAttribute('data-smk-enhanced', '');
+    rail.hidden = false;
+    const firstError = form.querySelector('[data-smk-editor-master] [data-row] .field-error');
+    if (firstError && revealRow(firstError)) {
+        const scope = firstError.closest('[data-design-author], .protocol-action-row__assignees-body');
+        const field = firstError.closest('label')?.querySelector('textarea, input, select') ||
+            scope?.querySelector('[data-employee-select]:not(:disabled)') ||
+            scope?.querySelector('[data-department-select]:not(:disabled)') ||
+            firstError.closest('[data-row]')?.querySelector('textarea');
+        field?.focus();
+    }
 })();

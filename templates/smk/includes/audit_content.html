@@ -2,93 +2,97 @@
 {% comment %}
 «Акт аудита»: what the audit found, and what is being done about it.
 
-The two blocks read the same `get_source_detail()` result, so a measure and the
-finding it names can never disagree. Nothing here is editable — the work an СМК
-record created is tracked in «Задачи». Both are lines on hairlines on the white
-section, never a box in a box, and both texts are shown in full, not clamped:
-on this tab the text *is* the content, and a two-line limit with the rest only
-on a `title` hides it from touch. `.user-text` keeps the wrapping guarantees of
-`text.css` without cutting anything off.
+One response contains all findings and measures, even without JavaScript.
+The enhanced view uses actual finding IDs to show only the selected working
+set; unlinked measures remain available in a separate choice. Full text
+stays available in the selected panel, with no truncation.
 {% endcomment %}
-<section class="detail-section smk-block" id="audit-findings" tabindex="-1">
-    <header class="smk-block__header">
-        <h2>Выявленные несоответствия</h2>
-        <span class="smk-block__count">{{ non_conformities|length }}</span>
-    </header>
-    {% if non_conformities %}
-        {% comment %}
-        The number is the finding's own — the stored order, not its primary key
-        — so «Несоответствие №2» on a measure below names the same row a reader
-        sees here. A finding carries no status and no repeated «Выявлено» /
-        «Источник»: the audit's date and type are «Сведения о записи», the same
-        for every finding, and what is being done about it is the measures.
-        {% endcomment %}
-        <ol class="smk-findings">
-            {% for row in non_conformities %}
-                <li>
-                    <span class="smk-findings__number">{{ row.item.number }}.</span>
-                    <div>
-                        <span class="user-text">{{ row.item.text }}</span>
-                        {% if row.design_task %}
-                            <p class="smk-design-note">
-                                {% if row.design_task.status.code == 'COMPLETED' %}КМ разработано{% else %}Ожидает разработки КМ{% endif %}
-                                · {{ row.design_task.individual_assignee|person_name }}
-                                · <a href="{% url 'tasks:detail' row.design_task.pk %}">Задача №{{ row.design_task.pk }}</a>
-                                {% if row.design_task.status.code != 'COMPLETED' %}до {{ row.design_task.due_date|date:'d.m.Y' }}{% endif %}
-                            </p>
-                        {% endif %}
-                    </div>
-                </li>
-            {% endfor %}
-        </ol>
-    {% else %}
-        <p class="smk-block__empty">Несоответствия не зафиксированы.</p>
-    {% endif %}
-</section>
+<div class="smk-master" data-smk-detail-master>
+    <aside class="smk-master__rail" data-smk-detail-rail hidden aria-labelledby="smk-detail-rail-title">
+        <h2 id="smk-detail-rail-title">Несоответствия</h2>
+        <div class="smk-master__choices" data-smk-choices aria-label="Выбор несоответствия" role="group"></div>
+    </aside>
+    <div class="smk-master__body">
+        <section class="detail-section smk-block" id="audit-findings" data-smk-detail-findings tabindex="-1">
+            <header class="smk-block__header">
+                <h2>Выявленные несоответствия</h2>
+                <span class="smk-block__count">{{ non_conformities|length }}</span>
+            </header>
+            {% if non_conformities %}
+                {% comment %}
+                The number is the finding's own — the stored order, not its primary key
+                — so «Несоответствие №2» on a measure below names the same row a reader
+                sees here. A finding carries no status and no repeated «Выявлено» /
+                «Источник»: the audit's date and type are «Сведения о записи», the same
+                for every finding, and what is being done about it is the measures.
+                {% endcomment %}
+                <ol class="smk-findings">
+                    {% for row in non_conformities %}
+                        <li data-smk-detail-finding="{{ row.item.pk }}" data-smk-finding-number="{{ row.item.number }}">
+                            <span class="smk-findings__number">{{ row.item.number }}.</span>
+                            <div>
+                                <span class="user-text" data-smk-finding-text>{{ row.item.text }}</span>
+                                {% if row.design_task %}
+                                    <p class="smk-design-note" data-smk-design-state="{% if row.design_task.status.code == 'COMPLETED' %}ready{% else %}pending{% endif %}">
+                                        {% if row.design_task.status.code == 'COMPLETED' %}КМ разработано{% else %}Ожидает разработки КМ{% endif %}
+                                        · {{ row.design_task.individual_assignee|person_name }}
+                                        · <a href="{% url 'tasks:detail' row.design_task.pk %}">Задача №{{ row.design_task.pk }}</a>
+                                        {% if row.design_task.status.code != 'COMPLETED' %}до {{ row.design_task.due_date|date:'d.m.Y' }}{% endif %}
+                                    </p>
+                                {% endif %}
+                            </div>
+                        </li>
+                    {% endfor %}
+                </ol>
+            {% else %}
+                <p class="smk-block__empty">Несоответствия не зафиксированы.</p>
+            {% endif %}
+        </section>
 
-<section class="detail-section smk-block" id="audit-actions" tabindex="-1">
-    <header class="smk-block__header">
-        <h2>Корректирующие мероприятия</h2>
-        <span class="smk-block__count">{{ actions|length }}</span>
-    </header>
-    {% if actions %}
-        {% comment %}
-        One line per measure: what is to be done (and which finding it answers,
-        when the author said), who does it, by when. Подразделение is not shown:
-        it is the measure's routing detail, still stored and carried onto the
-        task, but the исполнители are who a reader of this page needs.
+        <section class="detail-section smk-block" id="audit-actions" data-smk-detail-actions tabindex="-1">
+            <header class="smk-block__header">
+                <h2>Корректирующие мероприятия</h2>
+                <span class="smk-block__count" data-smk-detail-count>{{ actions|length }}</span>
+            </header>
+            {% if actions %}
+                {% comment %}
+                One line per measure: what is to be done (and which finding it answers,
+                when the author said), who does it, by when. Подразделение is not shown:
+                it is the measure's routing detail, still stored and carried onto the
+                task, but the исполнители are who a reader of this page needs.
 
-        Neither the task's status nor a link to it appears here: the audit act
-        is what was *decided*, and the live state of the work it produced
-        belongs to «Связанные мероприятия», the one place that reads it.
-        {% endcomment %}
-        <ol class="smk-measures">
-            <li class="smk-measures__head" aria-hidden="true"><span>Мероприятие</span><span>Исполнители</span><span>Срок</span></li>
-            {% for row in actions %}
-                <li class="smk-measure">
-                    <div class="smk-measure__statement">
-                        <p class="user-text">{{ row.action.task_text }}</p>
-                        {% comment %}
-                        Optional by design: one measure often answers several
-                        findings at once, and then it names none rather than an
-                        arbitrary one.
-                        {% endcomment %}
-                        {% if row.action.non_conformity %}<span class="smk-measure__link">Связано с несоответствием №{{ row.action.non_conformity.number }}</span>{% endif %}
-                    </div>
-                    <p class="smk-measure__people user-text"><span class="smk-measure__label">Исполнители</span>{% for user in row.assignees %}{{ user|person_name }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</p>
-                    {% comment %}
-                    The one answer left that changes what the исполнитель is
-                    actually holding — one shared задача or one per человек —
-                    shown under the deadline it qualifies. «Требуется вложение»
-                    is not here: every задача по СМК requires a file, and the
-                    task page reads `Task.requires_attachment`, which is the
-                    only place that is true per задача.
-                    {% endcomment %}
-                    <p class="smk-measure__due"><span class="smk-measure__label">Срок</span>{{ row.action.due_date|date:'d.m.Y' }}{% if row.action.split_for_assignees %}<span class="smk-measure__requirement" title="Каждый исполнитель выполняет свою задачу независимо">задача каждому</span>{% endif %}</p>
-                </li>
-            {% endfor %}
-        </ol>
-    {% else %}
-        <p class="smk-block__empty">Корректирующие мероприятия не назначены.</p>
-    {% endif %}
-</section>
+                Neither the task's status nor a link to it appears here: the audit act
+                is what was *decided*, and the live state of the work it produced
+                belongs to «Связанные мероприятия», the one place that reads it.
+                {% endcomment %}
+                <ol class="smk-measures">
+                    <li class="smk-measures__head" aria-hidden="true"><span>Мероприятие</span><span>Исполнители</span><span>Срок</span></li>
+                    {% for row in actions %}
+                        <li class="smk-measure" data-smk-detail-measure="{{ row.action.non_conformity_id|default_if_none:'' }}">
+                            <div class="smk-measure__statement">
+                                <p class="user-text">{{ row.action.task_text }}</p>
+                                {% comment %}
+                                Optional by design: one measure often answers several
+                                findings at once, and then it names none rather than an
+                                arbitrary one.
+                                {% endcomment %}
+                                {% if row.action.non_conformity %}<span class="smk-measure__link">Связано с несоответствием №{{ row.action.non_conformity.number }}</span>{% endif %}
+                            </div>
+                            <p class="smk-measure__people user-text"><span class="smk-measure__label">Исполнители</span>{% for user in row.assignees %}{{ user|person_name }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</p>
+                            {% comment %}
+                            The one answer left that changes what the исполнитель is
+                            actually holding — one shared задача or one per человек —
+                            shown under the deadline it qualifies. «Требуется вложение»
+                            is not here: every задача по СМК requires a file, and the
+                            task page reads `Task.requires_attachment`, which is the
+                            only place that is true per задача.
+                            {% endcomment %}
+                            <p class="smk-measure__due"><span class="smk-measure__label">Срок</span>{{ row.action.due_date|date:'d.m.Y' }}{% if row.action.split_for_assignees %}<span class="smk-measure__requirement" title="Каждый исполнитель выполняет свою задачу независимо">задача каждому</span>{% endif %}</p>
+                        </li>
+                    {% endfor %}
+                </ol>
+            {% endif %}
+            <p class="smk-block__empty" data-smk-detail-empty{% if actions %} hidden{% endif %}>Корректирующие мероприятия не назначены.</p>
+        </section>
+    </div>
+</div>

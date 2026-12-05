@@ -12,12 +12,92 @@ const initialiseActDefectFormset = (root) => {
     const template = formset.querySelector('[data-empty-defect-form]');
     const addButton = formset.querySelector('[data-add-defect]');
     const totalForms = formset.querySelector('input[name$="-TOTAL_FORMS"]');
+    const nav = formset.querySelector('[data-defect-nav]');
+    const navList = formset.querySelector('[data-defect-nav-list]');
+    const hasSelector = Boolean(nav && navList);
+    const entries = new Map();
+    let nextPanelId = 0;
+    let activeBlock = null;
+    const listedBlocks = () => [...list.querySelectorAll('.defect-form-block')]
+        .filter((block) => !block.hidden);
+
+    const summaryFor = (block) => {
+        const selectedLabel = (name) => {
+            const select = block.querySelector(`select[name$="-${name}"]`);
+            return select?.value ? select.selectedOptions[0]?.textContent.trim() || '' : '';
+        };
+        const znp = block.querySelector('input[name$="-znp_number"]')?.value.trim();
+        return [znp ? `ЗНП ${znp}` : '', selectedLabel('defect_type'), selectedLabel('workshop')]
+            .filter(Boolean).join(' · ') || 'Выберите цех/поставщика';
+    };
+
+    const updateEntry = (block) => {
+        const entry = entries.get(block);
+        if (!entry) return;
+        const summary = summaryFor(block);
+        entry.copy.textContent = summary;
+        entry.copy.title = summary;
+        entry.error.hidden = !block.querySelector('.errorlist, .field--invalid');
+    };
+
+    const selectBlock = (block) => {
+        if (!entries.has(block)) return;
+        activeBlock = block;
+        for (const [item, { button }] of entries) {
+            const selected = item === block;
+            item.toggleAttribute('data-defect-active', selected);
+            button.setAttribute('aria-pressed', String(selected));
+            button.tabIndex = selected ? 0 : -1;
+        }
+    };
+
+    const syncEntries = (blocks) => {
+        if (!hasSelector) return;
+        for (const [block, { button }] of entries) {
+            if (!blocks.includes(block)) {
+                button.remove();
+                block.removeAttribute('data-defect-active');
+                entries.delete(block);
+            }
+        }
+        blocks.forEach((block, index) => {
+            if (!entries.has(block)) {
+                block.id = `act-defect-panel-${++nextPanelId}`;
+                const title = block.querySelector('[data-defect-title]');
+                title.id = `${block.id}-title`;
+                title.tabIndex = -1;
+                block.setAttribute('aria-labelledby', title.id);
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'act-defect-nav__option';
+                button.setAttribute('aria-controls', block.id);
+                const label = document.createElement('strong');
+                const copy = document.createElement('span');
+                copy.className = 'act-defect-nav__summary';
+                const error = document.createElement('span');
+                error.className = 'act-defect-nav__error';
+                error.textContent = 'Проверьте поля';
+                button.append(label, copy, error);
+                button.addEventListener('click', () => selectBlock(block));
+                entries.set(block, { button, label, copy, error });
+            }
+            const entry = entries.get(block);
+            if (navList.children[index] !== entry.button) {
+                navList.insertBefore(entry.button, navList.children[index] || null);
+            }
+            entry.label.textContent = `Дефект ${index + 1}`;
+            updateEntry(block);
+        });
+        selectBlock(blocks.includes(activeBlock) ? activeBlock : blocks[0]);
+    };
+
     const firstRouteHint = actForm.querySelector('[data-form-route] li small')?.textContent;
 
     if (!list || !template || !addButton || !totalForms) {
         return;
     }
 
+    let nextErrorId = 0;
     const setFieldError = (field, message = '') => {
         const label = field.closest('label');
         if (!label) {
@@ -30,13 +110,25 @@ const initialiseActDefectFormset = (root) => {
                 error = document.createElement('span');
                 error.className = 'client-field-error';
                 error.dataset.clientFieldError = '';
+                error.id = `act-client-error-${++nextErrorId}`;
+                const descriptions = field.getAttribute('aria-describedby');
+                field.setAttribute('aria-describedby', [descriptions, error.id].filter(Boolean).join(' '));
                 label.append(error);
             }
             error.textContent = message;
+            field.setAttribute('aria-invalid', 'true');
         } else {
             label.classList.remove('field--invalid');
-            error?.remove();
+            if (error) {
+                const descriptions = (field.getAttribute('aria-describedby') || '').split(/\s+/)
+                    .filter((id) => id && id !== error.id);
+                if (descriptions.length) field.setAttribute('aria-describedby', descriptions.join(' '));
+                else field.removeAttribute('aria-describedby');
+                if (!label.querySelector('.errorlist')) field.removeAttribute('aria-invalid');
+                error.remove();
+            }
         }
+        updateEntry(field.closest('.defect-form-block'));
     };
 
     const validateField = (field, showRequired = false) => {
@@ -59,13 +151,14 @@ const initialiseActDefectFormset = (root) => {
                 message = 'Количество несоответствующей продукции не может превышать количество проверенной продукции.';
             }
         }
+        if (!message && showRequired && !field.validity.valid) message = field.validationMessage;
         setFieldError(field, message);
         return !message;
     };
 
     const validateBlockQuantities = (block) => {
         block?.querySelectorAll('input[name$="checked_quantity"], input[name$="nonconforming_quantity"]')
-            .forEach(validateField);
+            .forEach((field) => validateField(field));
     };
 
     const getWorkshopSelect = (block) => block?.querySelector('select[name$="-workshop"]') || null;
@@ -222,8 +315,8 @@ const initialiseActDefectFormset = (root) => {
     const reindexForms = () => {
         const blocks = list.querySelectorAll('.defect-form-block');
         blocks.forEach((block, index) => {
-            block.querySelectorAll('input, select, textarea, label').forEach((element) => {
-                ['name', 'id', 'for'].forEach((attribute) => {
+            block.querySelectorAll('[name], [id], [for], [aria-describedby]').forEach((element) => {
+                ['name', 'id', 'for', 'aria-describedby'].forEach((attribute) => {
                     const value = element.getAttribute(attribute);
                     if (!value) {
                         return;
@@ -276,16 +369,47 @@ const initialiseActDefectFormset = (root) => {
                 title.textContent = `Дефект ${index + 1}`;
             }
         });
+        syncEntries(visibleBlocks);
     };
 
-    addButton.addEventListener('click', () => {
+    navList?.addEventListener('keydown', (event) => {
+        const buttons = [...navList.querySelectorAll('button')];
+        const index = buttons.indexOf(event.target);
+        if (index < 0 || !buttons.length) return;
+        let next;
+        switch (event.key) {
+            case 'ArrowDown': next = (index + 1) % buttons.length; break;
+            case 'ArrowUp': next = (index + buttons.length - 1) % buttons.length; break;
+            case 'Home': next = 0; break;
+            case 'End': next = buttons.length - 1; break;
+            default: return;
+        }
+        event.preventDefault();
+        buttons[next].click();
+        buttons[next].focus();
+    });
+
+    const rememberStructuralEdit = (event) => {
+        if (event.isTrusted) {
+            window.qualityUnsavedGuard?.markDirty();
+            window.qualityFormDrafts?.saveNow(actForm);
+        }
+    };
+
+    addButton.addEventListener('click', (event) => {
         if (addButton.disabled) return;
         const index = Number.parseInt(totalForms.value, 10);
         const html = template.innerHTML.replace(/__prefix__/g, index);
         list.insertAdjacentHTML('beforeend', html);
         totalForms.value = index + 1;
-        syncDefectUi();
         syncWorkshopSelection();
+        syncDefectUi();
+        if (event.isTrusted && hasSelector) {
+            const added = listedBlocks().at(-1);
+            selectBlock(added);
+            entries.get(added)?.button.focus();
+        }
+        rememberStructuralEdit(event);
     });
 
     actForm.addEventListener('input', (event) => {
@@ -299,7 +423,8 @@ const initialiseActDefectFormset = (root) => {
     actForm.addEventListener('change', (event) => {
         const field = event.target;
         if (field.matches('select[name$="-workshop"]')) {
-            syncWorkshopSelection(true);
+            syncWorkshopSelection(event.isTrusted && field.closest('.defect-form-block') === listedBlocks()[0]);
+            listedBlocks().forEach(updateEntry);
         }
         if (field.matches('select, input[type="date"]')) {
             validateField(field, false);
@@ -315,10 +440,11 @@ const initialiseActDefectFormset = (root) => {
     actForm.addEventListener('submit', (event) => {
         const fields = [...actForm.querySelectorAll('input:not([type="hidden"]), select, textarea')]
             .filter((field) => !field.closest('[hidden]'));
-        const isValid = fields.every((field) => validateField(field, true));
-        if (!isValid) {
+        const invalid = fields.filter((field) => !field.disabled && !validateField(field, true));
+        if (invalid.length) {
             event.preventDefault();
-            actForm.querySelector('.field--invalid input, .field--invalid select, .field--invalid textarea')?.focus();
+            selectBlock(invalid[0].closest('.defect-form-block'));
+            invalid[0].focus();
         }
     });
 
@@ -335,19 +461,24 @@ const initialiseActDefectFormset = (root) => {
             return;
         }
 
+        const index = visibleBlocks.indexOf(block);
+        const replacement = visibleBlocks[index + 1] || visibleBlocks[index - 1];
+        const wasActive = block === activeBlock;
         const deleteField = block.querySelector('input[name$="-DELETE"]');
         if (deleteField) {
             deleteField.checked = true;
             retireBlock(block);
-            syncDefectUi();
-            syncWorkshopSelection();
-            return;
+        } else {
+            block.remove();
+            reindexForms();
         }
-
-        block.remove();
-        reindexForms();
-        syncDefectUi();
         syncWorkshopSelection();
+        syncDefectUi();
+        if (wasActive && replacement) {
+            selectBlock(replacement);
+            if (event.isTrusted) entries.get(replacement)?.button.focus();
+        }
+        rememberStructuralEdit(event);
     });
 
     // A page re-rendered after a rejected edit keeps the defects the user had
@@ -357,8 +488,28 @@ const initialiseActDefectFormset = (root) => {
             retireBlock(field.closest('.defect-form-block'));
         }
     });
-    syncDefectUi();
     syncWorkshopSelection();
+    syncDefectUi();
+    if (hasSelector) {
+        const hint = formset.querySelector('[data-add-defect-hint]');
+        nav.append(addButton);
+        if (hint) nav.append(hint);
+        nav.hidden = false;
+        formset.dataset.defectSelectorReady = '';
+        // Browser-native validation cannot focus a CSS-hidden panel. Validate
+        // all applicable fields (including those panels) and reveal the first
+        // invalid panel before focusing it. The server still validates all data.
+        actForm.noValidate = true;
+        const failed = listedBlocks().find((block) => block.querySelector('.errorlist'));
+        if (failed) {
+            selectBlock(failed);
+            const firstError = actForm.querySelector('.errorlist');
+            if (failed.contains(firstError)) {
+                const field = firstError.closest('label')?.querySelector('input, select, textarea');
+                (field || failed.querySelector('[data-defect-title]'))?.focus();
+            }
+        }
+    }
 };
 
 window.qualityFragments.register("actDefectFormset", initialiseActDefectFormset);

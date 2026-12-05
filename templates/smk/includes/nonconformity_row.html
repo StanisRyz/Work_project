@@ -4,7 +4,7 @@ One выявленное несоответствие. The visible number comes 
 adding or removing a row never has to renumber anything in the markup — the
 same mechanism `protocols/includes/agenda_row.html` uses.
 {% endcomment %}
-<div class="protocol-line smk-editor__finding" data-row{% if row.design_task %} data-design-locked{% endif %}>
+<div class="protocol-line smk-editor__finding" data-row{% if row.design_task %} data-design-locked data-smk-design-state="{% if row.design_task.status.code == 'COMPLETED' %}ready{% else %}pending{% endif %}"{% endif %}>
     {% comment %}
     The row's own identity while a record is being corrected: empty for a new
     finding, and only honoured by `SmkSourceForm` when the record really holds

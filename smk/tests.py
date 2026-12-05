@@ -122,6 +122,48 @@ class SmkTests(TestCase):
 
     # ------------------------------------------------------------ permissions
 
+    def test_audit_act_renders_linked_and_general_measures_with_complete_fallback(self):
+        linked = self._actions(non_conformity=1, text='Мероприятие по второму несоответствию')
+        general = self._actions(text='Общее мероприятие аудита')
+        source = create_smk_source(
+            origin=SmkSource.Origin.INTERNAL_AUDIT,
+            audit_date=self.audit_date,
+            department=self.department,
+            non_conformities=[
+                {'id': None, 'text': 'Первое несоответствие'},
+                {'id': None, 'text': 'Второе несоответствие'},
+            ],
+            actions=linked + general,
+            created_by=self.smk,
+        )
+        first, second = source.current_non_conformities.order_by('display_order')
+        self.client.force_login(self.employee)
+        response = self.client.get(reverse('smk:detail', args=[source.pk]))
+        self.assertContains(response, 'data-smk-detail-rail hidden')
+        self.assertContains(response, f'data-smk-detail-finding="{first.pk}"')
+        self.assertContains(response, f'data-smk-detail-finding="{second.pk}"')
+        self.assertContains(response, f'data-smk-detail-measure="{second.pk}"')
+        self.assertContains(response, 'data-smk-detail-measure=""')
+        self.assertContains(response, 'Первое несоответствие')
+        self.assertContains(response, 'Второе несоответствие')
+        self.assertContains(response, 'Мероприятие по второму несоответствию')
+        self.assertContains(response, 'Общее мероприятие аудита')
+
+    def test_unconfirmed_editor_can_post_multiple_associations_without_javascript(self):
+        self.client.force_login(self.smk)
+        data = self._post_data()
+        data.update({
+            'nonconformities-TOTAL_FORMS': '2',
+            'nonconformities-1-text': 'Второй вывод аудита',
+            'actions-0-non_conformity': '1',
+        })
+        response = self.client.post(reverse('smk:create'), data)
+        self.assertContains(response, 'data-smk-editor-rail hidden')
+        self.assertContains(response, 'data-smk-confirm-accept')
+        self.assertContains(response, 'value="1" selected')
+        self.assertContains(response, 'Второй вывод аудита')
+        self.assertEqual(SmkSource.objects.count(), 0)
+
     def test_only_smk_manager_and_admin_may_create(self):
         for user in (self.smk, self.manager, self.admin):
             with self.subTest(user=user.username):

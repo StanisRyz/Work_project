@@ -3,7 +3,7 @@
 
 {% block title %}{% if is_edit %}Редактирование акта{% else %}Создание акта{% endif %} · Экосистема качества{% endblock %}
 
-{% block extra_head %}<link rel="stylesheet" href="{% static 'css/act_editor.css' %}?v=1">{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/act_editor.css' %}?v=2">{% endblock %}
 
 {% block content %}
 <div class="act-form-page act-editor">
@@ -52,6 +52,10 @@
                 <span class="act-defect-count" data-defect-count>1 дефект</span>
             </div>
             {{ defect_formset.management_form }}
+            <div class="act-defect-workspace">
+                <div class="act-defect-nav" data-defect-nav hidden>
+                    <div class="act-defect-nav__list" data-defect-nav-list role="group" aria-label="Список дефектов"></div>
+                </div>
             <div class="defect-form-list" data-defect-form-list>
                 {% for defect_form in defect_formset %}
                     <section class="defect-form-block">
@@ -87,6 +91,7 @@
                         <label class="defect-form-block__description" data-defect-collapsible data-defect-field="description"{% if 'description' in defect_form.non_applicable_fields %} hidden{% endif %}><span>{{ defect_form.description.label }}</span>{{ defect_form.description }}{{ defect_form.description.errors }}</label>
                     </section>
                 {% endfor %}
+            </div>
             </div>
             <template data-empty-defect-form>
                 <section class="defect-form-block">
@@ -164,5 +169,5 @@
 {% endblock %}
 
 {% block scripts %}
-    <script src="{% static 'js/act_create.js' %}?v=20261031-2"></script>
+    <script src="{% static 'js/act_create.js' %}?v=20261205-1"></script>
 {% endblock %}
