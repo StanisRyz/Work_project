@@ -163,6 +163,45 @@ class NamedRoutingTests(TestCase):
         self.assertContains(self.client.get(self.admin_url), 'Ответственные за проработку актов')
         self.configure(revision=0, status=400)
 
+    def test_admin_saves_multiple_people_for_one_scope_and_preserves_the_open_task(self):
+        scope = routing.Scope.KO_MP
+        first = self.roster[scope][0]
+        second = employee('route_second_ko_mp')
+        third = employee('route_third_ko_mp')
+        fourth = employee('route_fourth_ko_mp')
+        self.configure()
+        act = make_act(self.author, workshops.MP_SHOP)
+        self.post_as(self.author, 'send_to_ko', act)
+        task_id = self.check_queue(act, first).pk
+
+        for team in ([first, second], [first, second, third], [first, second, third, fourth]):
+            self.configure(updates={scope: team})
+            response = self.client.get(self.admin_url)
+            self.assertContains(response, f'Выбрано {len(team)}')
+            self.assertEqual(
+                set(response.context['form'][scope].value()),
+                {user.userprofile.pk for user in team},
+            )
+            self.assertEqual(self.check_queue(act, *team).pk, task_id)
+            current_act = Act.objects.get(pk=act.pk)
+            for user in team:
+                self.assertTrue(can_apply_ko_decision(current_act, user))
+
+        neighbour = employee('route_new_ko_pir')
+        kept = [first, third, fourth]
+        self.configure(updates={scope: kept})
+        self.configure(updates={scope: kept, routing.Scope.KO_PIR: [neighbour]})
+        self.assertEqual(self.check_queue(act, *kept).pk, task_id)
+        self.assertEqual(
+            set(self.client.get(self.admin_url).context['form'][scope].value()),
+            {user.userprofile.pk for user in kept},
+        )
+        self.configure(updates={scope: [], routing.Scope.KO_PIR: [neighbour]}, status=400)
+        self.assertEqual(self.check_queue(act, *kept).pk, task_id)
+        self.post_as(second, 'ko_decision', act, decision_post(list(act.defects.all())), status=404)
+        self.post_as(fourth, 'ko_decision', act, decision_post(list(act.defects.all())))
+        self.assertEqual(act.status.code, 'TO_ANALYSIS')
+
     def test_mp_http_transitions_rework_approval_and_independent_work(self):
         self.configure()
         ko = self.roster[routing.Scope.KO_MP][0]

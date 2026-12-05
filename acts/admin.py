@@ -156,7 +156,9 @@ class ActAttachmentAdmin(ReadOnlyAdminMixin, admin.ModelAdmin):
 
 class RoutingEmployeeField(forms.ModelMultipleChoiceField):
     def label_from_instance(self, profile):
-        return f'{profile.display_name} ({profile.user.get_username()})'
+        username = profile.user.get_username()
+        name = profile.display_name
+        return f'{name} ({username})' if name != username else username
 
 
 class ActRoutingAdminForm(forms.Form):
@@ -173,7 +175,7 @@ class ActRoutingAdminForm(forms.Form):
         for scope in routing.Scope:
             self.fields[scope] = RoutingEmployeeField(
                 label=scope.label, queryset=eligible_profiles(), required=False,
-                widget=forms.SelectMultiple(attrs={'size': 5}),
+                widget=forms.CheckboxSelectMultiple,
             )
             self.initial[scope] = assignments[scope]
 

@@ -3,7 +3,11 @@
 {% block extrastyle %}
 {{ block.super }}
 <link rel="stylesheet" href="{% static 'css/quality_admin_forms.css' %}?v=1">
-<link rel="stylesheet" href="{% static 'css/act_routing_admin.css' %}">
+<link rel="stylesheet" href="{% static 'css/act_routing_admin.css' %}?v=2">
+{% endblock %}
+{% block extrahead %}
+{{ block.super }}
+<script src="{% static 'js/act_routing_admin.js' %}?v=1" defer></script>
 {% endblock %}
 {% block bodyclass %}{{ block.super }} quality-admin-form{% endblock %}
 {% block branding %}
@@ -18,7 +22,8 @@
 {% block content %}
 <div class="routing-admin">
   <p class="routing-mode">Режим · {% if enabled %}именные назначения{% else %}по ролям{% endif %}</p>
-  <p>Назначения действуют для всех актов. Если включён именной режим, изменения также обновляют ответственных в открытых задачах этапов.</p>
+  <p>Назначения действуют для всех актов. Когда именной режим включён, изменения обновляют и открытые задачи.</p>
+  <p>Раскройте нужную область и отметьте сотрудников. Можно выбрать нескольких.</p>
   <form method="post">
     {% csrf_token %}
     {{ form.revision }}
@@ -29,15 +34,40 @@
         <legend>{{ heading }}</legend>
         <div class="routing-scopes">
           {% for field in fields %}
-            <div class="routing-scope">
-              {{ field.label_tag }}{{ field.errors }}{{ field }}
-            </div>
+            <details class="routing-scope" data-routing-picker{% if field.errors %} open{% endif %}>
+              <summary id="{{ field.auto_id }}_title">
+                <span>{{ field.label }}</span>
+                <span class="routing-count" data-routing-count aria-live="polite">Выбрано {{ field.value|length }}</span>
+              </summary>
+              <div class="routing-picker-body">
+                {{ field.errors }}
+                <div data-routing-selected hidden>
+                  <div class="routing-caption">Выбранные сотрудники</div>
+                  <ul class="routing-selected-list"></ul>
+                </div>
+                <div data-routing-search hidden>
+                  <label class="routing-caption" for="{{ field.auto_id }}_search">Поиск сотрудника</label>
+                  <input type="search" id="{{ field.auto_id }}_search" placeholder="Имя или логин" autocomplete="off">
+                </div>
+                <div class="routing-options" role="group" aria-labelledby="{{ field.auto_id }}_title">
+                  {% for option in field %}
+                    <label class="routing-option" data-routing-option>
+                      {{ option.tag }}
+                      <span>{{ option.choice_label }}</span>
+                    </label>
+                  {% empty %}
+                    <p>Нет активных сотрудников.</p>
+                  {% endfor %}
+                </div>
+                <p class="routing-empty" data-routing-empty role="status" hidden>Поиск не дал результатов.</p>
+              </div>
+            </details>
           {% endfor %}
         </div>
       </fieldset>
     {% endfor %}
-    <p>Чтобы выбрать несколько сотрудников, удерживайте Ctrl или ⌘. Для включения режима заполните все области.</p>
     {% if not enabled %}
+      <p>Для включения режима заполните все области.</p>
       <div class="routing-enable">{{ form.enabled }} {{ form.enabled.label_tag }}{{ form.enabled.errors }}</div>
     {% endif %}
     <div class="submit-row"><input type="submit" value="Сохранить назначения" class="default"></div>
