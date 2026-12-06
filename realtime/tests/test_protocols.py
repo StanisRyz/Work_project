@@ -156,7 +156,7 @@ class ProtocolEventLifecycleTests(ProtocolRealtimeMixin, TestCase):
             # -- submission ------------------------------------------------
             publisher.clear()
             with self.captureOnCommitCallbacks(execute=True):
-                send_protocol_for_approval(protocol, self.author)
+                protocol = send_protocol_for_approval(protocol, self.author)
             sent = publisher.events[-1]
             self.assertEqual(sent.event_type, RealtimeEventType.PROTOCOL_STATUS_CHANGED)
             self.assertEqual(
@@ -167,7 +167,7 @@ class ProtocolEventLifecycleTests(ProtocolRealtimeMixin, TestCase):
             # -- the last approval: one decision *and* one archive ---------
             publisher.clear()
             with self.captureOnCommitCallbacks(execute=True):
-                approve_protocol(protocol, self.reviewer)
+                approve_protocol(protocol, self.reviewer, expected_revision=protocol.revision)
             protocol_events = [
                 event for event in publisher.events if event.resource_type == RESOURCE_PROTOCOL
             ]
@@ -248,9 +248,9 @@ class ProtocolRevisionTokenTests(ProtocolRealtimeMixin, TestCase):
         # `APPROVAL` and touches nothing on the protocol row itself, so only
         # the approval aggregate can tell this apart from «ничего не менялось».
         second = self.make_protocol(approvers=[self.reviewer, self.reader])
-        send_protocol_for_approval(second, self.author)
+        second = send_protocol_for_approval(second, self.author)
         before_decision = self.token()
-        approve_protocol(second, self.reviewer)
+        approve_protocol(second, self.reviewer, expected_revision=second.revision)
         second.refresh_from_db()
         self.assertEqual(second.status, Protocol.Status.APPROVAL)
         self.assertNotEqual(before_decision, self.token())

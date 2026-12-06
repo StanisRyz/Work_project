@@ -1,12 +1,15 @@
-"""Test helpers for deployment configuration.
+"""Helpers shared by test suites.
 
 Kept out of the settings module so production code never imports test
 machinery by accident, mirroring `realtime/testing.py`.
 """
 
+from concurrent.futures import Future, wait
 from contextlib import contextmanager
 from importlib import import_module, reload
+from threading import Thread
 
+from django.db import connections
 from django.test import override_settings
 from django.urls import clear_url_caches
 
@@ -39,3 +42,28 @@ def demo_reset_enabled(enabled=True):
         finally:
             pass
     reload_urlconf()
+
+
+def run_database_workers(targets):
+    """Run calls in separate threads and propagate their results to the test."""
+    def worker(target, result):
+        try:
+            try:
+                value = target()
+            finally:
+                connections.close_all()
+        except BaseException as exc:
+            result.set_exception(exc)
+        else:
+            result.set_result(value)
+
+    workers = []
+    for target in targets:
+        result = Future()
+        workers.append(result)
+        Thread(target=worker, args=(target, result), daemon=True).start()
+
+    _, unfinished = wait(workers, timeout=60)
+    if unfinished:
+        raise TimeoutError('A concurrent worker did not finish before the timeout.')
+    return [result.result() for result in workers]

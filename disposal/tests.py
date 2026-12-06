@@ -80,8 +80,9 @@ class DisposalTests(TestCase):
         self.assertContains(preview, 'Акт о списании брака')
         self.assertContains(preview, 'Форма ДП-СМК 07.04/1')
         self.assertContains(preview, 'Подтвердить утилизацию')
-        self.assertContains(preview, '111')
-        self.assertNotContains(preview, '222')
+        note_cell = '<td class="user-text">заказ 12345; ЗНП {}; партия 7; Обрыв</td>'
+        self.assertContains(preview, note_cell.format(first.znp_number), count=1, html=True)
+        self.assertNotContains(preview, note_cell.format(second.znp_number), html=True)
         # «Комиссия в составе» starts with the master; one more row on request.
         self.assertEqual(preview.context['member_rows'][0]['user'], str(self.master.pk))
         more = self.client.post(reverse('disposal:confirm'), {

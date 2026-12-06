@@ -113,8 +113,6 @@ class SequenceResetTests(TestCase):
 class PostgresImportTests(BundleFixtureMixin, TransactionTestCase):
     """Full dry-run / import / sequence / verification cycle on PostgreSQL."""
 
-    reset_sequences = True
-
     def setUp(self):
         self.setUpBundleData()
         with mock.patch.object(connection, 'vendor', 'sqlite'):
@@ -156,6 +154,13 @@ class PostgresImportTests(BundleFixtureMixin, TransactionTestCase):
 
     def test_new_rows_after_import_do_not_collide_with_imported_primary_keys(self):
         self._empty_all_transferable_tables()
+        # Simulate the unused act sequence of a fresh target. The source
+        # fixture was built in this same database and already advanced it.
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT setval(pg_get_serial_sequence(%s, 'id'), 1, false)",
+                [Act._meta.db_table],
+            )
         with override_settings(MEDIA_ROOT=self.target_media, EMAIL_NOTIFICATIONS_ENABLED=False):
             dt.import_bundle(self.bundle)
 

@@ -449,6 +449,15 @@ def _lock_protocol(protocol):
     return locked
 
 
+def _require_approval_revision(protocol, expected_revision):
+    if (
+        type(expected_revision) is not int
+        or expected_revision <= 0
+        or protocol.revision != expected_revision
+    ):
+        raise ProtocolWorkflowError('Протокол изменился. Обновите страницу и повторите действие.')
+
+
 def _protocol_label(protocol):
     return f'{protocol.protocol_type.name} №{protocol.number}'
 
@@ -677,8 +686,8 @@ def send_protocol_for_approval(protocol, actor):
 
 
 @transaction.atomic
-def approve_protocol(protocol, actor):
-    """Record one approver's decision to approve the current revision.
+def approve_protocol(protocol, actor, *, expected_revision):
+    """Record the approver's decision about the revision they reviewed.
 
     The protocol row is locked first, so two approvers pressing at the same
     moment queue behind each other: whichever commits second re-reads the
@@ -688,6 +697,7 @@ def approve_protocol(protocol, actor):
     from tasks.services import complete_protocol_approval_task
 
     locked = _lock_protocol(protocol)
+    _require_approval_revision(locked, expected_revision)
     if locked.status != Protocol.Status.APPROVAL:
         raise ProtocolWorkflowError('Протокол не находится на согласовании.')
     approval = ProtocolApproval.objects.filter(
@@ -697,8 +707,7 @@ def approve_protocol(protocol, actor):
         status=ProtocolApproval.Status.PENDING,
     ).first()
     if approval is None:
-        # Not an approver, already decided, or a page left open on an older
-        # revision — one refusal covers all three.
+        # A user without a pending approval cannot decide on this round.
         raise ProtocolWorkflowError('Согласование этого протокола вам недоступно.')
 
     decided_at = timezone.now()
@@ -728,7 +737,7 @@ def approve_protocol(protocol, actor):
 
 
 @transaction.atomic
-def return_protocol_for_revision(protocol, actor, comment):
+def return_protocol_for_revision(protocol, actor, comment, *, expected_revision):
     """Send the protocol back to its author, closing the rest of the round.
 
     An approval already given stays `APPROVED`: it is a historical fact about
@@ -739,11 +748,12 @@ def return_protocol_for_revision(protocol, actor, comment):
     from notifications.services import notify_protocol_returned
     from tasks.services import cancel_protocol_approval_task, complete_protocol_approval_task
 
+    locked = _lock_protocol(protocol)
+    _require_approval_revision(locked, expected_revision)
     comment = (comment or '').strip()
     if not comment:
         raise ProtocolWorkflowError('Укажите причину возврата на доработку.')
 
-    locked = _lock_protocol(protocol)
     if locked.status != Protocol.Status.APPROVAL:
         raise ProtocolWorkflowError('Протокол не находится на согласовании.')
     approvals = list(

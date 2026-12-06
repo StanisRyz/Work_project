@@ -27,6 +27,7 @@ from .database_transfer import (
     check_relational_invariants,
     describe_directory,
     directory_is_empty,
+    find_source_scope_problems,
     get_applied_migration_state,
     normalize_relative_path,
     resolve_inside,
@@ -158,6 +159,7 @@ def run_source_preflight(source_media_root=None, allow_default_database=False):
     # failure rather than a traceback.
     _guarded(report, 'migrations', lambda: _check_migrations(report))
     _guarded(report, 'integrity_check', lambda: _check_integrity(report))
+    _check_source_scope(report)
     _guarded(report, 'relations', lambda: _check_relations(report))
     _guarded(report, 'attachments', lambda: _check_source_attachments(report, source_media_root))
     _guarded(report, 'inventory', lambda: _check_inventory(report))
@@ -207,6 +209,18 @@ def _check_relations(report):
         )
     else:
         report.ok('relations', 'Ключевые реляционные инварианты соблюдены.')
+
+
+def _check_source_scope(report):
+    try:
+        problems = find_source_scope_problems()
+    except TransferError as exc:
+        report.fail('source_scope', str(exc))
+        return
+    if problems:
+        report.fail('source_scope', ' '.join(problems), problems=problems)
+    else:
+        report.ok('source_scope', 'Данные находятся в области архивного переноса.')
 
 
 def _check_inventory(report):

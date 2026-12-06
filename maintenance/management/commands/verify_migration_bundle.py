@@ -76,7 +76,7 @@ class Command(BaseCommand):
                 )
             self.stdout.write(
                 self.style.SUCCESS(
-                    'Сверка пройдена: данные, связи и файлы соответствуют пакету.'
+                    'Сверка моделей, связей и вложений архивного пакета пройдена.'
                 )
             )
             return

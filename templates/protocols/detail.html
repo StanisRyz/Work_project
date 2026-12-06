@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% load static %}
+{% load static l10n %}
 
 {% block title %}{{ protocol.protocol_type.name }} №{{ protocol.number }} · Протоколы{% endblock %}
 
@@ -22,6 +22,7 @@
      data-activities-url="{% url 'protocols:activities_fragment' protocol.pk %}"
      data-can-edit="{% if can_edit %}true{% else %}false{% endif %}"
      data-live-protocol-status="{{ protocol.status }}"
+     data-protocol-revision="{{ protocol.revision|unlocalize }}"
      data-content-revision="{{ content_revision|default:'' }}"
      data-content-bound="{% if form_is_bound %}true{% else %}false{% endif %}"></div>
 

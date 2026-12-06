@@ -93,13 +93,11 @@ class ProtocolCollaborationTests(TestCase):
             download = reverse(
                 'protocols:download_attachment', args=[protocol.pk, attachment.pk]
             )
-            # `FileResponse` holds the storage handle open until it is
-            # closed, which on Windows is also what lets the temporary media
-            # root be removed at the end of the block.
+            # Exhausting the stream lets Django's test client close the file
+            # without closing the connection holding the test transaction.
             response = self.client.get(download)
             self.assertEqual(response.status_code, 200)
             self.assertEqual(b''.join(response.streaming_content), b'evidence')
-            response.close()
 
             # Any authenticated reader may take it — every user may read every
             # protocol — but an anonymous one is bounced to the login page and
@@ -107,7 +105,7 @@ class ProtocolCollaborationTests(TestCase):
             self.client.force_login(self.reader)
             reader_response = self.client.get(download)
             self.assertEqual(reader_response.status_code, 200)
-            reader_response.close()
+            self.assertEqual(b''.join(reader_response.streaming_content), b'evidence')
             self.client.logout()
             self.assertEqual(self.client.get(download).status_code, 302)
 
@@ -154,7 +152,7 @@ class ProtocolCollaborationTests(TestCase):
                 reverse('protocols:download_attachment', args=[protocol.pk, kept.pk])
             )
             self.assertEqual(archived_download.status_code, 200)
-            archived_download.close()
+            self.assertEqual(b''.join(archived_download.streaming_content), b'data')
 
 
 class ProtocolReturnCommentTests(TestCase):
@@ -196,13 +194,17 @@ class ProtocolReturnCommentTests(TestCase):
             side_effect=RuntimeError('boom'),
         ):
             with self.assertRaises(RuntimeError):
-                return_protocol_for_revision(protocol, self.reviewer, 'Уточните сроки.')
+                return_protocol_for_revision(
+                    protocol, self.reviewer, 'Уточните сроки.', expected_revision=protocol.revision,
+                )
 
         protocol.refresh_from_db()
         self.assertEqual(protocol.status, Protocol.Status.APPROVAL)
         self.assertFalse(ProtocolComment.objects.filter(protocol=protocol).exists())
 
-        return_protocol_for_revision(protocol, self.reviewer, '  Уточните сроки.  ')
+        return_protocol_for_revision(
+            protocol, self.reviewer, '  Уточните сроки.  ', expected_revision=protocol.revision,
+        )
         protocol.refresh_from_db()
 
         self.assertEqual(protocol.status, Protocol.Status.REVISION)
@@ -271,7 +273,7 @@ class ProtocolRelatedActivitiesTests(TestCase):
         self.assertContains(pending, 'Они появятся после полного согласования протокола.')
 
         for user in (self.first, self.second):
-            approve_protocol(protocol, user)
+            approve_protocol(protocol, user, expected_revision=protocol.revision)
             protocol.refresh_from_db()
         self.assertEqual(protocol.status, Protocol.Status.ARCHIVED)
 

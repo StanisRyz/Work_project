@@ -52,28 +52,27 @@ class RlReferenceMigrationTests(TestCase):
 
 
 class RlReferenceUpgradeTests(TransactionTestCase):
-    serialized_rollback = True
-
     def tearDown(self):
         executor = MigrationExecutor(connection)
         executor.migrate(executor.loader.graph.leaf_nodes())
 
     def test_upgrading_a_pre_rl_dictionary_makes_all_ten_types_available(self):
         executor = MigrationExecutor(connection)
-        executor.migrate([('references', '0005_deviation_reasons')])
+        old_state = executor.migrate([('references', '0005_deviation_reasons')])
+        OldDefectType = old_state.apps.get_model('references', 'DefectType')
         # Reverse deliberately preserves references that acts might use. A
         # pre-release dictionary, however, has none of these eight new rows.
-        DefectType.objects.filter(code__in=NEW_CODES).delete()
+        OldDefectType.objects.filter(code__in=NEW_CODES).delete()
         existing = {}
         for code in ('SIZE_NONCONFORMITY', 'OTHER'):
-            record, _created = DefectType.objects.get_or_create(
+            record, _created = OldDefectType.objects.get_or_create(
                 code=code, defaults={'name': EXPECTED_RL_TYPES[code], 'is_active': True},
             )
             existing[code] = record.pk
         # This reproduces the reported one-option list under the old РЛ filter.
         old_allowed = set(EXPECTED_RL_TYPES) - {'OTHER'}
         self.assertEqual(
-            list(DefectType.objects.filter(code__in=old_allowed, is_active=True)
+            list(OldDefectType.objects.filter(code__in=old_allowed, is_active=True)
                  .values_list('code', flat=True)),
             ['SIZE_NONCONFORMITY'],
         )

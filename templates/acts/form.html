@@ -15,6 +15,16 @@
         {% include 'acts/includes/editor_heading.html' with back_url=back_url heading='Создание акта' %}
     {% endif %}
 
+    {% if edit_conflict %}
+        <div class="act-conflict-banner" role="alert">
+            <div>
+                <strong>Эта форма устарела. Изменения не сохранены.</strong>
+                <p>Ваши данные остались ниже. Откройте свежую форму в новой вкладке, сверьтесь с текущими данными и перенесите свои изменения.</p>
+            </div>
+            <a class="link-button" href="{% url 'acts:edit' act.pk %}" target="_blank" rel="noopener">Открыть актуальную форму</a>
+        </div>
+    {% endif %}
+
     {% comment %}
     The same object-page layout as the act itself: the form's sections on the
     left, and on the right a sticky «Сводка» — what the act will be, its route
@@ -22,8 +32,9 @@
     added. The deadline shown is the server's (`calculate_act_due_date()`);
     nothing here computes it.
     {% endcomment %}
-    <form class="act-form act-form--editor act-form--split" method="post" data-unsaved-guard{% if form.is_bound %}="dirty"{% endif %} data-draft-key="{{ user.pk }}:act:{% if is_edit %}{{ act.pk }}:edit{% else %}new{% endif %}"{% if is_edit %} data-draft-base="{{ act.updated_at|date:'U' }}"{% endif %}>
+    <form class="act-form act-form--editor act-form--split" method="post" data-unsaved-guard{% if form.is_bound %}="dirty"{% endif %} data-draft-key="{{ user.pk }}:act:{% if is_edit %}{{ act.pk }}:edit{% if source_version %}:{{ source_version }}{% endif %}{% else %}new{% endif %}"{% if is_edit and not edit_conflict %} data-act-draft-prefix="{{ user.pk }}:act:{{ act.pk }}:edit"{% endif %}>
         {% csrf_token %}
+        {% if is_edit and not edit_conflict %}<input type="hidden" name="source_version" value="{{ source_version }}">{% endif %}
         <div class="act-form-main">
         {{ form.non_field_errors }}
         {{ defect_formset.non_form_errors }}
@@ -48,7 +59,7 @@
             {{ workshop_profiles|json_script:"defect-workshop-profiles" }}
             <div class="act-defect-section__title-row">
                 <h2>Дефекты</h2>
-                <span class="act-defect-count" data-defect-count>1 дефект</span>
+                {% if not edit_conflict %}<span class="act-defect-count" data-defect-count>1 дефект</span>{% endif %}
             </div>
             {{ defect_formset.management_form }}
             <div class="act-defect-workspace">
@@ -60,7 +71,9 @@
                     <section class="defect-form-block">
                         <div class="defect-form-block__heading{% if forloop.first %} defect-form-block__heading--initial{% endif %}">
                             <h3 data-defect-title>Дефект {{ forloop.counter }}</h3>
-                            {% if not forloop.first %}
+                            {% if edit_conflict and defect_form.DELETE.value %}
+                                <span class="field-hint">Отмечен к удалению</span>
+                            {% elif not edit_conflict and not forloop.first %}
                                 <button class="link-button link-button--danger remove-defect-button" type="button" data-remove-defect>Удалить дефект</button>
                             {% endif %}
                         </div>
@@ -92,6 +105,7 @@
                 {% endfor %}
             </div>
             </div>
+            {% if not edit_conflict %}
             <template data-empty-defect-form>
                 <section class="defect-form-block">
                     <div class="defect-form-block__heading">
@@ -129,6 +143,7 @@
                 Добавить ещё дефект
             </button>
             <p class="field-hint" id="add-defect-hint" data-add-defect-hint>Сначала выберите цех/поставщика в первом дефекте.</p>
+            {% endif %}
         </section>
 
         </div>
@@ -149,10 +164,10 @@
                         <div><dt>Срок рассмотрения</dt><dd>{{ planned_due_date|date:'d.m.Y' }} <small class="act-side__hint">3 рабочих дня</small></dd></div>
                     {% endif %}
                 </dl>
-                <footer class="form-actions act-form-actions">
+                {% if not edit_conflict %}<footer class="form-actions act-form-actions">
                     <button class="link-button" type="submit">{% if is_edit %}Сохранить изменения{% else %}Создать акт{% endif %}</button>
                     <a class="link-button link-button--secondary" href="{% if is_edit %}{% url 'acts:detail' act.pk %}?tab=work{% else %}{% url 'acts:list' %}{% endif %}">Отмена</a>
-                </footer>
+                </footer>{% endif %}
             </section>
             <section class="act-side__card">
                 <h2 class="act-side__title">Маршрут согласования</h2>
@@ -168,5 +183,5 @@
 {% endblock %}
 
 {% block scripts %}
-    <script src="{% static 'js/act_create.js' %}?v=20261205-1"></script>
+    {% if not edit_conflict %}<script src="{% static 'js/act_create.js' %}?v=20261206-1"></script>{% endif %}
 {% endblock %}

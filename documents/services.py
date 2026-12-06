@@ -22,6 +22,7 @@ from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.db import DatabaseError, transaction
 from django.db.models import Max, Q
+from django.db.models.deletion import ProtectedError
 from django.utils import timezone
 
 from accounts.models import Department, UserProfile
@@ -667,6 +668,7 @@ def _put_version_in_force(document, version, user, *, previous):
 
 APPROVAL_WORKING_DAYS = 2
 ACKNOWLEDGEMENT_WORKING_DAYS = 5
+ACKNOWLEDGEMENT_VERSION_CHANGED = 'Версия документа изменилась. Откройте действующую версию и повторите действие.'
 
 
 def _open_approval_round(document, version, approvers, user):
@@ -888,17 +890,24 @@ def request_acknowledgement(document, user, *, roles=(), department_ids=()):
     return len(created)
 
 
-def acknowledge_document(document, user):
-    """«Ознакомлен»: close this user's open acknowledgement of the current version."""
+def acknowledge_document(document, user, *, expected_version_id):
+    """Close this user's acknowledgement of the version they were shown."""
+    if type(expected_version_id) is not int or expected_version_id < 1:
+        raise DocumentError(ACKNOWLEDGEMENT_VERSION_CHANGED)
     with transaction.atomic():
-        _lock_document(document)
-        task = open_acknowledgement_task(document, user)
+        locked = _lock_document(document)
+        if locked.deleted_at is not None or not can_view_document(locked, user):
+            raise DocumentError('Запроса на ознакомление с этой версией для вас нет.')
+        current_version_id = locked.versions.filter(is_current=True).values_list('pk', flat=True).first()
+        if current_version_id != expected_version_id:
+            raise DocumentError(ACKNOWLEDGEMENT_VERSION_CHANGED)
+        task = open_acknowledgement_task(locked, user, version_id=expected_version_id)
         if task is None:
             raise DocumentError('Запроса на ознакомление с этой версией для вас нет.')
         complete_document_routing_task(_locked_task(task.pk), user=user, closed_at=timezone.now())
     log_event(
         logger, 'INFO', 'documents.acknowledged',
-        document_id=document.pk, task_id=task.pk, user_id=getattr(user, 'pk', None), outcome='ok',
+        document_id=locked.pk, task_id=task.pk, user_id=getattr(user, 'pk', None), outcome='ok',
     )
     return task
 
@@ -930,21 +939,33 @@ def create_review_tasks(today=None, *, lead_days=REVIEW_LEAD_DAYS):
             responsible__isnull=False,
             responsible__is_active=True,
         )
-        .select_related('responsible', 'owner_department')
+        .only('pk')
         .order_by('pk')
     )
     created = []
     for document in documents:
-        version = document.current_version
-        if version is None:
-            continue
-        if Task.objects.filter(
-            source_type=Task.SourceType.DOCUMENT_REVIEW,
-            document_version__document=document,
-            due_date=document.review_date,
-        ).exists():
-            continue
         with transaction.atomic():
+            try:
+                document = _lock_document(document)
+            except Document.DoesNotExist:
+                continue
+            # Issue the task under the same lock as trash, restore and purge.
+            if (
+                document.deleted_at is not None
+                or document.status != Document.Status.ACTIVE
+                or document.review_date is None
+                or document.review_date > horizon
+                or not document.responsible_id
+                or not document.responsible.is_active
+            ):
+                continue
+            version = document.current_version
+            if version is None or Task.objects.filter(
+                source_type=Task.SourceType.DOCUMENT_REVIEW,
+                document_version__document=document,
+                due_date=document.review_date,
+            ).exists():
+                continue
             task = create_document_task(
                 Task.SourceType.DOCUMENT_REVIEW,
                 version,
@@ -1228,6 +1249,15 @@ def can_purge(document):
     return not Task.objects.filter(document_version__document=document).exists()
 
 
+class _DocumentHasTasks(DocumentError):
+    def __init__(self):
+        super().__init__(
+            'По документу выдавались задачи (ознакомление, согласование или пересмотр) — '
+            'он остаётся в корзине как запись и навсегда не удаляется.'
+        )
+
+
+@transaction.atomic
 def purge_document(document, user):
     """Delete a trashed document with every one of its versions, for good.
 
@@ -1235,28 +1265,41 @@ def purge_document(document, user):
     revisions, so the whole chain goes and the history row that records the
     deletion stays behind on a nulled document reference.
     """
-    if user is not None and not can_delete_document(document, user):
-        raise DocumentError('Недостаточно прав для удаления документа.')
-    if document.deleted_at is None:
+    try:
+        locked = _lock_document(document)
+    except Document.DoesNotExist as exc:
+        raise DocumentError('Документ уже удалён.') from exc
+    if user is not None:
+        user = User.objects.select_related('userprofile').filter(
+            pk=getattr(user, 'pk', None), is_active=True,
+        ).first()
+        if user is None or not can_delete_document(locked, user):
+            raise DocumentError('Недостаточно прав для удаления документа.')
+    if locked.deleted_at is None:
         raise DocumentError('Навсегда удаляется только документ из корзины.')
+    return _purge_locked_document(locked, user)
+
+
+def _purge_locked_document(document, user):
+    """Purge under the document lock shared with task creation and restore."""
     if not can_purge(document):
-        raise DocumentError(
-            'По документу выдавались задачи (ознакомление, согласование или пересмотр) — '
-            'он остаётся в корзине как запись и навсегда не удаляется.'
-        )
+        raise _DocumentHasTasks()
     folder = document.folder
     document_id = document.pk
-    with transaction.atomic():
-        versions = list(document.versions.all())
-        _record_history([_deletion_event(document, user, 'Документ удалён навсегда.')])
+    versions = list(document.versions.all())
+    _record_history([_deletion_event(document, user, 'Документ удалён навсегда.')])
+    try:
         # The cascade takes the version rows; history survives, by SET_NULL.
         document.delete()
-        # The blobs go only once the rows are really gone. Deleted inside the
-        # block, a rollback would have left every version row pointing at a
-        # file that no longer exists.
-        for version in versions:
-            transaction.on_commit(partial(_delete_stored_file, version))
-    log_event(
+    except ProtectedError as exc:
+        if not all(isinstance(item, Task) for item in exc.protected_objects):
+            raise
+        raise _DocumentHasTasks() from exc
+    # A rollback must leave every version row with its file.
+    for version in versions:
+        transaction.on_commit(partial(_delete_stored_file, version))
+    transaction.on_commit(partial(
+        log_event,
         logger,
         'INFO',
         'documents.deleted',
@@ -1265,22 +1308,34 @@ def purge_document(document, user):
         version_count=len(versions),
         user_id=getattr(user, 'pk', None),
         outcome='ok',
-    )
+    ))
     return folder
 
 
 def purge_expired_trash(now=None):
-    """What `manage.py purge_document_trash` does: remove what has waited long
-    enough, skip what is a record. Returns `(purged, kept)`."""
+    """Purge expired documents. `kept` counts only records with tasks."""
     now = now or timezone.now()
     cutoff = now - timedelta(days=TRASH_RETENTION_DAYS)
     purged = kept = 0
-    for document in Document.all_objects.filter(deleted_at__lte=cutoff).select_related('folder').order_by('pk'):
-        if not can_purge(document):
+    candidates = Document.all_objects.filter(deleted_at__lte=cutoff).only('deleted_at').order_by('pk')
+    for candidate in candidates:
+        try:
+            with transaction.atomic():
+                try:
+                    document = _lock_document(candidate)
+                except Document.DoesNotExist:
+                    continue
+                if (
+                    document.deleted_at is None
+                    or document.deleted_at > cutoff
+                    or document.deleted_at != candidate.deleted_at
+                ):
+                    continue
+                _purge_locked_document(document, None)
+        except _DocumentHasTasks:
             kept += 1
-            continue
-        purge_document(document, None)
-        purged += 1
+        else:
+            purged += 1
     return purged, kept
 
 

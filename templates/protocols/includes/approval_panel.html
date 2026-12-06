@@ -1,3 +1,4 @@
+{% load l10n %}
 {% comment %}
 The current approval round, as the first card of the right-hand column.
 
@@ -5,7 +6,7 @@ Everything shown here comes from `ProtocolApproval` snapshots taken when the
 revision was submitted — never from the profile as it stands today — and from
 `protocols/selectors.py`, so no approval query is rebuilt in the template. The
 two decision buttons are presentation only: `approve_protocol()` and
-`return_protocol_for_revision()` re-check the pending row under the lock. They
+`return_protocol_for_revision()` re-check the revision and pending row under the lock. They
 sit at the top of the card, under the progress line and above the list of
 согласующие, so a long list never buries them.
 {% endcomment %}
@@ -24,23 +25,26 @@ sit at the top of the card, under the progress line and above the list of
                 {% if row.approval.user_id == request.user.pk and row.reason %}<p>{{ row.reason }}</p>{% endif %}
             {% endfor %}
         </div>
-        <div class="protocol-approval-panel__actions">
+        <div class="protocol-approval-panel__actions"
+             data-protocol-approval-actions="{{ approval_progress.revision|unlocalize }}">
             {% comment %}
             Both decisions live on the protocol page, never on the task
             completion form: an approval task is a queue entry, and the
             document is what is being decided.
+            A live fragment starts disabled until the browser checks that the
+            displayed document and approval panel show the same revision.
             {% endcomment %}
             <button class="link-button" type="button"
-                    data-protocol-workflow-submit
+                    data-protocol-workflow-submit{% if is_approval_fragment %} disabled{% endif %}
                     data-confirm
-                    data-confirm-url="{% url 'protocols:approve' protocol.pk %}"
+                    data-confirm-url="{% url 'protocols:approve' protocol.pk %}?expected_revision={{ approval_progress.revision|unlocalize }}"
                     data-confirm-title="Согласовать протокол?"
                     data-confirm-text="Согласование будет зафиксировано в протоколе с указанием вашего имени, даты и времени. Комментарий не требуется."
                     data-confirm-label="Согласовать">Согласовать</button>
             <button class="link-button link-button--warning" type="button"
-                    data-protocol-workflow-submit
+                    data-protocol-workflow-submit{% if is_approval_fragment %} disabled{% endif %}
                     data-confirm
-                    data-confirm-url="{% url 'protocols:return_for_revision' protocol.pk %}"
+                    data-confirm-url="{% url 'protocols:return_for_revision' protocol.pk %}?expected_revision={{ approval_progress.revision|unlocalize }}"
                     data-confirm-title="Вернуть протокол на доработку?"
                     data-confirm-text="Протокол вернётся автору со статусом «На доработке». Согласования остальных участников по этой редакции будут отменены, а следующая отправка потребует полного нового круга согласования."
                     data-confirm-label="Вернуть"
@@ -51,6 +55,9 @@ sit at the top of the card, under the progress line and above the list of
                     data-confirm-comment-placeholder="Что нужно исправить в протоколе"
                     data-confirm-comment-error="Укажите причину возврата на доработку.">Вернуть на доработку</button>
         </div>
+        <p class="protocol-approval-panel__own" data-protocol-approval-stale{% if not is_approval_fragment %} hidden{% endif %}>
+            Чтобы принять решение, <a href="{% url 'protocols:detail' protocol.pk %}">откройте актуальную редакцию протокола</a>.
+        </p>
     {% elif user_approval %}
         <p class="protocol-approval-panel__own">Ваше решение по этой редакции: {{ user_approval.get_status_display }}{% if user_approval.decided_at %}, {{ user_approval.decided_at|date:'d.m.Y H:i' }}{% endif %}.</p>
     {% endif %}

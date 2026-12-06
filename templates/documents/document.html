@@ -86,6 +86,7 @@ that asks the same rule again.
     <span>Вас просят ознакомиться с этим документом (версия {{ current_version.full_label }}) до {{ ack_task.due_date|date:'d.m.Y' }}.</span>
     <form method="post" action="{% url 'documents:document_acknowledge' document.pk %}">
         {% csrf_token %}
+        <input type="hidden" name="expected_version_id" value="{{ selected_version.pk }}">
         <button class="link-button link-button--success link-button--compact" type="submit">Ознакомлен</button>
     </form>
 </div>

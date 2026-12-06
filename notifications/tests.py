@@ -818,7 +818,9 @@ class NotificationSourceTests(NotificationTestMixin, TestCase):
         self.assertEqual(notify_protocol_approval_required(protocol, approval, self.otk), [])
         self.assertEqual(len(self._of(Notification.EventType.PROTOCOL_APPROVAL_REQUIRED)), 2)
 
-        return_protocol_for_revision(protocol, self.ko, 'Уточните сроки.')
+        return_protocol_for_revision(
+            protocol, self.ko, 'Уточните сроки.', expected_revision=protocol.revision,
+        )
         protocol.refresh_from_db()
         returned = self._of(Notification.EventType.PROTOCOL_RETURNED_FOR_REVISION)
         self.assertEqual([item.recipient for item in returned], [self.otk])
@@ -843,10 +845,10 @@ class NotificationSourceTests(NotificationTestMixin, TestCase):
         от кого пришла работа.
         """
         protocol = self._protocol(approvers=[self.ko], assignees=[self.to])
-        send_protocol_for_approval(protocol, self.otk)
-        approve_protocol(protocol, self.ko)
+        protocol = send_protocol_for_approval(protocol, self.otk)
+        approve_protocol(protocol, self.ko, expected_revision=protocol.revision)
         # Последним согласует `self.to` — и именно он финализирует протокол.
-        approve_protocol(protocol, self.to)
+        approve_protocol(protocol, self.to, expected_revision=protocol.revision)
         protocol.refresh_from_db()
         self.assertEqual(protocol.status, Protocol.Status.ARCHIVED)
 
@@ -863,11 +865,11 @@ class NotificationSourceTests(NotificationTestMixin, TestCase):
 
     def test_finalization_notifies_the_author_and_the_real_task_assignees(self):
         protocol = self._protocol(approvers=[self.ko], assignees=[self.to, self.otk])
-        send_protocol_for_approval(protocol, self.otk)
+        protocol = send_protocol_for_approval(protocol, self.otk)
         # Both required approvers: the participant marked for approval, and
         # the assignee a protocol task made an approver automatically.
-        approve_protocol(protocol, self.ko)
-        approve_protocol(protocol, self.to)
+        approve_protocol(protocol, self.ko, expected_revision=protocol.revision)
+        approve_protocol(protocol, self.to, expected_revision=protocol.revision)
         protocol.refresh_from_db()
         self.assertEqual(protocol.status, Protocol.Status.ARCHIVED)
 
@@ -988,8 +990,8 @@ class GenericNotificationEmailTests(NotificationTestMixin, TestCase):
         self.assertIn('Открыть протокол', message.body)
 
         # TASK — the generated protocol task, named as a task and linked to it.
-        approve_protocol(protocol, self.ko)
-        approve_protocol(protocol, self.to)
+        approve_protocol(protocol, self.ko, expected_revision=protocol.revision)
+        approve_protocol(protocol, self.to, expected_revision=protocol.revision)
         task = Task.objects.get(source_type=Task.SourceType.PROTOCOL_ACTION)
         task_notification = Notification.objects.get(
             event_type=Notification.EventType.PROTOCOL_TASK_ASSIGNED,

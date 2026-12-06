@@ -173,6 +173,7 @@ def protocol_heading_fragment(request, pk):
 def protocol_approval_fragment(request, pk):
     protocol = _get_live_protocol(request, pk)
     context = _detail_context(request, protocol, include_document=False)
+    context['is_approval_fragment'] = True
     return _fragment_response(
         {
             'html': render_to_string(
@@ -491,13 +492,26 @@ def protocol_send_for_approval(request, pk):
     return redirect('protocols:detail', pk=protocol.pk)
 
 
+def _expected_approval_revision(request):
+    revisions = request.GET.getlist('expected_revision')
+    if len(revisions) != 1:
+        return None
+    revision = revisions[0]
+    # Protocol.revision is a PositiveIntegerField with a portable 32-bit range.
+    if len(revision) <= 10 and revision.isascii() and revision.isdecimal():
+        return int(revision)
+    return None
+
+
 @login_required
 def protocol_approve(request, pk):
     if request.method != 'POST':
         return redirect('protocols:detail', pk=pk)
     protocol = get_object_or_404(get_readable_protocols_queryset(), pk=pk)
     try:
-        approve_protocol(protocol, request.user)
+        approve_protocol(
+            protocol, request.user, expected_revision=_expected_approval_revision(request),
+        )
     except ProtocolWorkflowError as exc:
         protocol.refresh_from_db()
         return _render_detail(
@@ -514,7 +528,10 @@ def protocol_return_for_revision(request, pk):
         return redirect('protocols:detail', pk=pk)
     protocol = get_object_or_404(get_readable_protocols_queryset(), pk=pk)
     try:
-        return_protocol_for_revision(protocol, request.user, request.POST.get('comment', ''))
+        return_protocol_for_revision(
+            protocol, request.user, request.POST.get('comment', ''),
+            expected_revision=_expected_approval_revision(request),
+        )
     except ProtocolWorkflowError as exc:
         protocol.refresh_from_db()
         return _render_detail(

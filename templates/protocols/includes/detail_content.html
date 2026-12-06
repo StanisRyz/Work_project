@@ -1,10 +1,12 @@
+{% load l10n %}
 {% comment %}
 The document itself: the editor for whoever may change it right now, the
 read-only rendering for everybody else. Shared by the full page and by
 `protocols:content_fragment`, so the fragment can never offer an action the
 page would not — `can_edit` is answered by the same context builder in both.
 {% endcomment %}
-<section class="audit-workspace__surface protocol-contents" aria-labelledby="protocol-contents-title">
+<section class="audit-workspace__surface protocol-contents" aria-labelledby="protocol-contents-title"
+         data-protocol-content-approval-revision="{{ protocol.revision|unlocalize }}">
     <h2 id="protocol-contents-title" class="user-text text-clamp-2">{% if not can_edit and agenda_items.0.text %}{{ agenda_items.0.text }}{% else %}Содержание протокола{% endif %}</h2>
     <nav class="audit-workspace__jumps" aria-label="Содержание протокола" data-protocol-jumps>
         <a href="#protocol-participants">Участники</a>

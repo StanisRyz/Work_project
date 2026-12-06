@@ -487,4 +487,82 @@ const initialiseActDefectFormset = (root) => {
 };
 
 window.qualityFragments.register("actDefectFormset", initialiseActDefectFormset);
-document.addEventListener("DOMContentLoaded", () => initialiseActDefectFormset(document));
+
+const showEarlierActDrafts = () => {
+    const form = document.querySelector('form[data-act-draft-prefix]');
+    if (!form) return;
+
+    // form_drafts.js has already expired old entries and offered the draft
+    // matching this exact version. Read the other versions for copying only.
+    const storagePrefix = 'quality-draft:v1:';
+    const legacyKey = `${storagePrefix}${form.dataset.actDraftPrefix}`;
+    const currentKey = `${storagePrefix}${form.dataset.draftKey}`;
+    const drafts = [];
+    try {
+        const storage = window.localStorage;
+        for (const key of Object.keys(storage)) {
+            if (key === currentKey || (key !== legacyKey && (
+                !key.startsWith(`${legacyKey}:`) || !/^[0-9a-f]{64}$/.test(key.slice(legacyKey.length + 1))
+            ))) continue;
+            const draft = JSON.parse(storage.getItem(key));
+            if (Array.isArray(draft?.fields) && Number.isFinite(draft.savedAt)) {
+                drafts.push(draft);
+            }
+        }
+    } catch (error) {
+        return;
+    }
+    if (!drafts.length) return;
+
+    const template = form.querySelector('[data-empty-defect-form]');
+    const controls = [...form.elements, ...template.content.querySelectorAll('[name]')];
+    const byName = new Map(controls.map((control) => [control.name, control]));
+    const textOf = (draft) => {
+        const sections = new Map();
+        for (const field of draft.fields) {
+            if (typeof field?.n !== 'string' || typeof field.v !== 'string') continue;
+            const defect = /^defects-(\d+)-(.+)$/.exec(field.n);
+            const heading = defect ? `Дефект ${Number(defect[1]) + 1}` : 'Данные акта';
+            const control = byName.get(defect ? `defects-__prefix__-${defect[2]}` : field.n);
+            const label = control?.closest('label')?.firstElementChild?.textContent.trim();
+            let line;
+            if (defect?.[2] === 'DELETE' && field.c === true) {
+                line = 'Отмечен к удалению';
+            } else if (label) {
+                const option = control.options && [...control.options].find(({ value }) => value === field.v);
+                line = `${label} — ${option?.textContent.trim() || field.v || '—'}`;
+            }
+            if (line) {
+                if (!sections.has(heading)) sections.set(heading, []);
+                sections.get(heading).push(line);
+            }
+        }
+        return [...sections].map(([heading, lines]) => [heading, ...lines].join('\n')).join('\n\n');
+    };
+
+    const notice = document.createElement('details');
+    notice.className = 'act-form-section';
+    const heading = document.createElement('summary');
+    heading.textContent = 'Черновики прежних версий';
+    const hint = document.createElement('p');
+    hint.textContent = 'Откройте черновик, чтобы сверить данные и скопировать нужные значения в актуальную форму.';
+    notice.append(heading, hint);
+    for (const draft of drafts.sort((a, b) => b.savedAt - a.savedAt)) {
+        const content = textOf(draft);
+        if (!content) continue;
+        const entry = document.createElement('details');
+        const date = document.createElement('summary');
+        date.textContent = new Date(draft.savedAt).toLocaleString('ru-RU');
+        const preview = document.createElement('p');
+        preview.className = 'user-text user-text--pre';
+        preview.textContent = content;
+        entry.append(date, preview);
+        notice.append(entry);
+    }
+    if (notice.querySelector('details')) form.before(notice);
+};
+
+document.addEventListener('DOMContentLoaded', () => {
+    initialiseActDefectFormset(document);
+    showEarlierActDrafts();
+});

@@ -23,10 +23,12 @@ from pathlib import Path, PurePosixPath
 import django
 from django.apps import apps
 from django.conf import settings
+from django.contrib.auth import get_permission_codename
 from django.core import serializers
 from django.core.management.color import no_style
-from django.db import connection, models, transaction
+from django.db import DatabaseError, connection, models, transaction
 from django.db.migrations.executor import MigrationExecutor
+from django.db.migrations.recorder import MigrationRecorder
 
 
 # Version 2 changed the manifest: per-model hashes use the canonical payload
@@ -72,6 +74,11 @@ EXCLUDED_MODELS = (
     'auth.Permission',
     'sessions.Session',
     'admin.LogEntry',
+)
+
+VERIFY_SCOPE_NOTICE = (
+    'Сверка охватывает модели и вложения архивного пакета. '
+    'Полнота исходной базы устанавливается отдельно на исходной копии.'
 )
 
 # Rows these data migrations create on any freshly migrated database. The
@@ -259,6 +266,149 @@ def get_transferable_models():
     return [apps.get_model(label) for label in TRANSFERABLE_MODELS]
 
 
+def _external_foreign_keys():
+    for model in get_transferable_models():
+        for field in model._meta.concrete_fields:
+            if (
+                isinstance(field, models.ForeignKey)
+                and field.related_model._meta.label not in TRANSFERABLE_MODELS
+            ):
+                yield model, field
+
+
+def _reference_label(model, field):
+    return f'{model._meta.label}.{field.name} → {field.related_model._meta.label}'
+
+
+def _recreated_seed_filters():
+    """Only these exact values are restored by the target's data migrations."""
+    from documents.models import CORPORATE_FOLDER_CODE, CORPORATE_FOLDER_NAME
+    from documents.services import DEFAULT_FOLDERS
+    from references.models import DEVIATION_REASONS
+
+    folders = models.Q(code=CORPORATE_FOLDER_CODE, name=CORPORATE_FOLDER_NAME, parent__isnull=True)
+    for code, name in DEFAULT_FOLDERS:
+        folders |= models.Q(code=code, name=name, parent__code=CORPORATE_FOLDER_CODE)
+    reasons = models.Q()
+    for code, name, order in DEVIATION_REASONS:
+        reasons |= models.Q(code=code, name=name, display_order=order, is_active=True)
+    return {
+        'acts.ActWorkflowRouting': models.Q(pk=1, enabled=False, revision=0),
+        'documents.DocumentFolder': folders & models.Q(is_system=True, created_by__isnull=True, allowed_roles=[]),
+        'protocols.ProtocolType': (
+            models.Q(code='QUALITY', name='Качество', display_order=10, is_active=True)
+            | models.Q(code='WEB_SYSTEM', name='Web-система', display_order=20, is_active=True)
+        ),
+        'references.DeviationReason': reasons,
+    }
+
+
+def _unexpected_django_data(table_names):
+    """Django recreates installed content types and the permissions it declares."""
+    expected = {}
+    for model in apps.get_models():
+        opts = model._meta
+        names = {
+            get_permission_codename(action, opts): f'Can {action} {opts.verbose_name_raw}'
+            for action in opts.default_permissions
+        }
+        names.update(opts.permissions)
+        expected[opts.app_label, opts.model_name] = names
+
+    content_types = apps.get_model('contenttypes.ContentType')
+    permissions = apps.get_model('auth.Permission')
+    content_keys = {}
+    problems = []
+    if content_types._meta.db_table in table_names:
+        content_keys = {
+            pk: (app_label, model_name)
+            for pk, app_label, model_name in content_types._base_manager.values_list('pk', 'app_label', 'model')
+        }
+        if any(key not in expected for key in content_keys.values()):
+            problems.append(content_types._meta.label)
+    if permissions._meta.db_table in table_names:
+        rows = permissions._base_manager.values_list('content_type_id', 'codename', 'name').iterator()
+        if any(expected.get(content_keys.get(pk), {}).get(code) != name for pk, code, name in rows):
+            problems.append(permissions._meta.label)
+    return problems
+
+
+def _out_of_scope_tables(cursor, table_names):
+    transferred = set()
+    for model in get_transferable_models():
+        transferred.add(model._meta.db_table)
+        for field in model._meta.local_many_to_many:
+            through = field.remote_field.through
+            if (
+                field.serialize and through._meta.auto_created
+                and field.related_model._meta.label in (*TRANSFERABLE_MODELS, 'auth.Permission')
+            ):
+                transferred.add(through._meta.db_table)
+
+    handled = transferred | {MigrationRecorder.Migration._meta.db_table} | {
+        apps.get_model(label)._meta.db_table
+        for label in ('auth.Permission', 'contenttypes.ContentType', 'sessions.Session')
+    }
+    known_models = {
+        model._meta.db_table: model
+        for model in apps.get_models(include_auto_created=True)
+        if not model._meta.proxy
+    }
+    seed_filters = _recreated_seed_filters()
+    problems = _unexpected_django_data(table_names)
+    for table in sorted(table_names - handled):
+        model = known_models.get(table)
+        label = model._meta.label if model else f'таблица {table!r}'
+        if label in seed_filters:
+            has_data = model._base_manager.exclude(seed_filters[label]).exists()
+        else:
+            # Inspect the actual table without assuming its current columns.
+            quoted_table = '"' + table.replace('"', '""') + '"'
+            cursor.execute(f'SELECT 1 FROM {quoted_table} LIMIT 1')
+            has_data = cursor.fetchone() is not None
+        if has_data:
+            problems.append(label)
+    return sorted(problems)
+
+
+def _out_of_scope_references(cursor, table_names):
+    columns = {}
+    problems = []
+    for model, field in _external_foreign_keys():
+        table = model._meta.db_table
+        if table not in table_names:
+            continue
+        if table not in columns:
+            columns[table] = {
+                column.name for column in connection.introspection.get_table_description(cursor, table)
+            }
+        if field.column in columns[table] and model._base_manager.filter(
+            **{f'{field.attname}__isnull': False}
+        ).exists():
+            problems.append(_reference_label(model, field))
+    return sorted(problems)
+
+
+def find_source_scope_problems():
+    """Inspect persisted data outside the archived bundle's contract."""
+    try:
+        with connection.cursor() as cursor:
+            table_names = set(connection.introspection.table_names(cursor))
+            if connection.vendor == 'sqlite':
+                # ANALYZE may create nonempty SQLite statistics tables.
+                table_names = {table for table in table_names if not table.lower().startswith('sqlite_')}
+            tables = _out_of_scope_tables(cursor, table_names)
+            references = _out_of_scope_references(cursor, table_names)
+    except DatabaseError:
+        raise TransferError('Не удалось проверить область архивного переноса исходной базы.') from None
+    problems = []
+    if tables:
+        problems.append('Данные вне области архивного переноса: ' + ', '.join(tables) + '.')
+    if references:
+        problems.append('Ссылки на непереносимые модели: ' + ', '.join(references) + '.')
+    return problems
+
+
 def serialize_model(model):
     """Serialize one model deterministically and return the JSON text.
 
@@ -313,6 +463,10 @@ def recompute_model_stats(records):
     """
     label_by_lowercase = {label.lower(): label for label in TRANSFERABLE_MODELS}
     buckets = {label: [] for label in TRANSFERABLE_MODELS}
+    external_fields = {label: [] for label in TRANSFERABLE_MODELS}
+    for model, field in _external_foreign_keys():
+        external_fields[model._meta.label].append((field.name, _reference_label(model, field)))
+    external_references = set()
     for index, record in enumerate(records):
         if not isinstance(record, dict):
             raise TransferError(f'{DATA_NAME}: запись #{index} не является объектом JSON.')
@@ -322,7 +476,18 @@ def recompute_model_stats(records):
             raise TransferError(
                 f'{DATA_NAME}: запись #{index} относится к неразрешённой модели {raw_label!r}.'
             )
+        fields = record.get('fields')
+        if not isinstance(fields, dict):
+            raise TransferError(f'{DATA_NAME}: у записи #{index} отсутствует объект полей.')
+        external_references.update(
+            reference for field_name, reference in external_fields[label] if fields.get(field_name) is not None
+        )
         buckets[label].append(record)
+
+    if external_references:
+        raise TransferError(
+            f'{DATA_NAME}: ссылки на непереносимые модели: ' + ', '.join(sorted(external_references)) + '.'
+        )
 
     stats = {}
     for label, items in buckets.items():
@@ -392,6 +557,9 @@ def export_bundle(output_dir, allow_missing_media=False, source_media_root=None)
         )
     media_root, media_is_default = resolve_media_source(source_media_root)
     migration_state = require_all_migrations_applied()
+    scope_problems = find_source_scope_problems()
+    if scope_problems:
+        raise TransferError(' '.join(scope_problems))
 
     staging_parent = tempfile.mkdtemp(prefix='migration-bundle-export-')
     staging = Path(staging_parent) / 'bundle'
@@ -963,6 +1131,8 @@ def verify_against_bundle(bundle_dir, allow_missing_media=False):
     validation = validate_bundle(bundle_dir)
     manifest = validation['manifest']
     differences = []
+    if connection.vendor == 'sqlite':
+        differences.extend(find_source_scope_problems())
 
     current_stats, _combined = collect_model_stats()
     model_report = {}
@@ -1017,7 +1187,7 @@ def verify_against_bundle(bundle_dir, allow_missing_media=False):
         'missing_media_allowed': bool(allow_missing_media),
         'complete_transfer': not missing_media,
         'relations': relations,
-        'warnings': validation['warnings'],
+        'warnings': [*validation['warnings'], VERIFY_SCOPE_NOTICE],
         'differences': differences,
         'ok': not differences,
     }

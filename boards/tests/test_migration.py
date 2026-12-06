@@ -10,6 +10,9 @@ subscriptions.
 Run through `MigrationExecutor` on the test database: the board app is taken
 back to `0005` (sub-boards exist, `stage` still rules), cards are written the
 old way, and the migrations are applied forward and rolled back one step.
+Each test creates the reference rows it needs or obtains them from the
+migration under test. Django's flush then recreates content types and
+permissions through `post_migrate`.
 """
 
 from datetime import date
@@ -34,9 +37,6 @@ def migrate(targets):
 
 
 class DefaultSubBoardMigrationTests(TransactionTestCase):
-    # The test database keeps its seeded reference rows for the tests after.
-    serialized_rollback = True
-
     def tearDown(self):
         executor = MigrationExecutor(connection)
         executor.loader.build_graph()
@@ -162,8 +162,6 @@ NO_JOURNAL = [('boards', '0008_drop_card_stage')]
 class CardJournalBackfillTests(TransactionTestCase):
     """`boards.0010`: the journal of cards stored before it, from facts only."""
 
-    serialized_rollback = True
-
     def tearDown(self):
         executor = MigrationExecutor(connection)
         executor.loader.build_graph()
@@ -274,8 +272,6 @@ class CodesAndNumbersMigrationTests(TransactionTestCase):
     """`boards.0011`–`0013`: `D<pk>` for every board, its cards numbered by
     creation; and back."""
 
-    serialized_rollback = True
-
     def tearDown(self):
         executor = MigrationExecutor(connection)
         executor.loader.build_graph()
@@ -355,8 +351,6 @@ def _tables():
 class BoardFieldsMigrationTests(TransactionTestCase):
     """`boards.0015`: three new tables with their constraints; and back."""
 
-    serialized_rollback = True
-
     def tearDown(self):
         executor = MigrationExecutor(connection)
         executor.loader.build_graph()
@@ -414,8 +408,6 @@ def _column_names(table):
 class ColumnStaleDaysMigrationTests(TransactionTestCase):
     """`boards.0016`: a nullable `stale_after_days` with its check; and back."""
 
-    serialized_rollback = True
-
     def tearDown(self):
         executor = MigrationExecutor(connection)
         executor.loader.build_graph()
@@ -470,8 +462,6 @@ def _table_names():
 class ChecklistMigrationTests(TransactionTestCase):
     """`boards.0017`: the checklist, the subscriptions and the mentions, three
     new tables; and back — the cards, their messages and their journal stay."""
-
-    serialized_rollback = True
 
     def tearDown(self):
         executor = MigrationExecutor(connection)
@@ -535,8 +525,6 @@ class ChatFilesMigrationTests(TransactionTestCase):
     and their messages stay, and nothing was copied out of the task's
     attachments either way."""
 
-    serialized_rollback = True
-
     def tearDown(self):
         executor = MigrationExecutor(connection)
         executor.loader.build_graph()
@@ -591,8 +579,6 @@ def _columns_of(table):
 class SubtasksMigrationTests(TransactionTestCase):
     """`boards.0019`: `BoardCard.parent` and «a subtask stands in no column»;
     nothing is classified — every existing card stays a card — and back."""
-
-    serialized_rollback = True
 
     def tearDown(self):
         executor = MigrationExecutor(connection)
@@ -650,8 +636,6 @@ class DueChangesMigrationTests(TransactionTestCase):
     existed — their first срок is not known, nothing is invented) and the
     history of moves; `references.0005`: the eight reasons. And back: the
     column and the table go, the cards stay."""
-
-    serialized_rollback = True
 
     def tearDown(self):
         executor = MigrationExecutor(connection)
@@ -711,8 +695,6 @@ class LinksSubscriptionsSumsMigrationTests(TransactionTestCase):
     and person) — and `BoardField.sum_in_column`, off on every field that
     existed and only ever on a number. Nothing is classified. And back: the
     tables and the column go, the cards and fields stay."""
-
-    serialized_rollback = True
 
     def tearDown(self):
         executor = MigrationExecutor(connection)
@@ -786,8 +768,6 @@ class NormAndDigestMigrationTests(TransactionTestCase):
     digest subscriptions, one per board and person. And back: the old column
     with its values, no digest table."""
 
-    serialized_rollback = True
-
     def tearDown(self):
         executor = MigrationExecutor(connection)
         executor.loader.build_graph()
@@ -844,8 +824,6 @@ class IntakeAndRequestSourceMigrationTests(TransactionTestCase):
     the nullable `related_board_request` and the `REQUEST` source, `0017` the
     source-shape constraint with its new branch. The notifications that
     existed stay as they were, both ways."""
-
-    serialized_rollback = True
 
     def tearDown(self):
         executor = MigrationExecutor(connection)
@@ -909,8 +887,6 @@ class ColumnRulesAndActionsMigrationTests(TransactionTestCase):
     field values, followers), the board's actions with their people and
     field values, and `BoardCard.is_pinned` (false for every card that
     existed) — and back, the cards untouched."""
-
-    serialized_rollback = True
 
     def tearDown(self):
         executor = MigrationExecutor(connection)
