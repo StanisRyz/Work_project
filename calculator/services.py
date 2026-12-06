@@ -124,6 +124,26 @@ def _batch_time_hours(value):
     return number
 
 
+def clean_production(quantity, batch_hours, one_c_expression, employee_name, *, confirmed):
+    """Validate the production fields and derive the two displayed times."""
+    if confirmed or quantity is not None:
+        quantity = _batch_quantity(quantity)
+    if confirmed or batch_hours is not None:
+        batch_hours = _batch_time_hours(batch_hours)
+    one_c_expression, one_c_hours = _one_c(one_c_expression)
+    return {
+        'batch_quantity': quantity,
+        'actual_batch_time_hours': batch_hours,
+        'actual_unit_time_hours': (
+            batch_hours / quantity if batch_hours is not None and quantity is not None else None
+        ),
+        'one_c_expression': one_c_expression,
+        'one_c_hours': one_c_hours,
+        'employee_name': _employee_name(employee_name),
+        'production_confirmed': confirmed,
+    }
+
+
 def clean_entry(data):
     """Validate a calculated case and return model field values.
 
@@ -239,30 +259,35 @@ def confirm_production(user, entry, data):
     edited in the same row, but they are optional: an empty one clears the
     stored value and never blocks the confirmation itself.
     """
-    quantity = _batch_quantity(data.get('batchQuantity'))
-    batch_hours = _batch_time_hours(data.get('actualBatchTimeHours'))
-    one_c_expression, one_c_hours = _one_c(data.get('oneCExpression'))
-    employee_name = _employee_name(data.get('employeeName'))
+    values = clean_production(
+        data.get('batchQuantity'), data.get('actualBatchTimeHours'),
+        data.get('oneCExpression'), data.get('employeeName'), confirmed=True,
+    )
     with transaction.atomic():
         locked = WindingEntry.objects.select_for_update().get(pk=entry.pk)
-        locked.batch_quantity = quantity
-        locked.actual_batch_time_hours = batch_hours
-        # Never taken from the request: the browser may show it, the server
-        # decides it.
-        locked.actual_unit_time_hours = batch_hours / quantity
-        locked.one_c_expression = one_c_expression
-        # Likewise: the tab previews the arithmetic, the parser here decides.
-        locked.one_c_hours = one_c_hours
-        locked.employee_name = employee_name
-        locked.production_confirmed = True
+        for field, value in values.items():
+            setattr(locked, field, value)
         locked.updated_by = user
-        locked.save(update_fields=[
-            'batch_quantity', 'actual_batch_time_hours', 'actual_unit_time_hours',
-            'one_c_expression', 'one_c_hours', 'employee_name',
-            'production_confirmed', 'updated_by', 'updated_at',
-        ])
+        locked.save(update_fields=[*values, 'updated_by', 'updated_at'])
         emit_workup_updated(locked, WORKUP_CHANGE_CONFIRMED)
     return locked
+
+
+def save_admin_production(user, entry, values):
+    """Save validated production data without overwriting the calculation snapshot."""
+    with transaction.atomic():
+        locked = WindingEntry.objects.select_for_update().get(pk=entry.pk)
+        changed = {field: value for field, value in values.items() if getattr(locked, field) != value}
+        if not changed:
+            return
+        change = 'production_edited'
+        if 'production_confirmed' in changed:
+            change = WORKUP_CHANGE_CONFIRMED if changed['production_confirmed'] else WORKUP_CHANGE_UNLOCKED
+        for field, value in changed.items():
+            setattr(locked, field, value)
+        locked.updated_by = user
+        locked.save(update_fields=[*changed, 'updated_by', 'updated_at'])
+        emit_workup_updated(locked, change)
 
 
 def unlock_production(user, entry):
@@ -288,12 +313,16 @@ def delete_entry(entry):
     simply gone. Only the given primary key is touched — a shared signature or
     a shared visible name never drags a neighbouring row along.
     """
+    delete_entries(WindingEntry.objects.filter(pk=entry.pk))
+
+
+def delete_entries(queryset):
+    """Remove the selected rows together and invalidate the journal on commit."""
     with transaction.atomic():
-        removed, _ = WindingEntry.objects.filter(pk=entry.pk).delete()
-        if removed:
-            # The row is gone, so the event carries its identifier and nothing
-            # else — and a delete that matched nothing stays silent.
-            emit_workup_deleted(entry.pk)
+        entry_ids = list(queryset.select_for_update().order_by('pk').values_list('pk', flat=True))
+        WindingEntry.objects.filter(pk__in=entry_ids).delete()
+        for entry_id in entry_ids:
+            emit_workup_deleted(entry_id)
 
 
 def journal_entries():

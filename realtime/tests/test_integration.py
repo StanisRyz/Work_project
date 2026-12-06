@@ -309,14 +309,18 @@ class ActEventTests(RealtimeFixtureMixin, TestCase):
             detected_at=timezone.localdate(),
         )
         self.client.force_login(self.otk_user)
+        edit_url = reverse('acts:edit', args=[act.pk])
+        payload = self._edit_payload(act) | {
+            'source_version': self.client.get(edit_url).context['source_version'],
+        }
 
         with capture_realtime_events() as publisher:
             with self.captureOnCommitCallbacks(execute=True):
-                response = self.client.post(
-                    reverse('acts:edit', args=[act.pk]), self._edit_payload(act)
-                )
+                response = self.client.post(edit_url, payload)
+                conflict = self.client.post(edit_url, payload)
 
         self.assertEqual(response.status_code, 302)
+        self.assertEqual(conflict.status_code, 409)
         events = publisher.events_of_type(RealtimeEventType.ACT_UPDATED)
         self.assertEqual(len(events), 1)
         self.assertEqual(events[0].resource_id, act.pk)

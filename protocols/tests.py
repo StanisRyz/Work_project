@@ -6,7 +6,7 @@ from unittest.mock import patch
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.db import IntegrityError, transaction
-from django.test import TestCase
+from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
@@ -469,7 +469,9 @@ class MasProtocolPermissionTests(TestCase):
 
         self.client.force_login(self.mas)
         self.assertTrue(can_decide_protocol_approval(assigned, self.mas))
-        approved = self.client.post(reverse('protocols:approve', args=[assigned.pk]))
+        approved = self.client.post(reverse(
+            'protocols:approve', args=[assigned.pk], query={'expected_revision': assigned.revision},
+        ))
         self.assertRedirects(approved, reverse('protocols:detail', args=[assigned.pk]))
         self.assertEqual(
             ProtocolApproval.objects.get(protocol=assigned, user=self.mas).status,
@@ -486,13 +488,18 @@ class MasProtocolPermissionTests(TestCase):
 
         self.client.force_login(self.mas)
         self.assertFalse(can_decide_protocol_approval(unassigned, self.mas))
-        refused = self.client.post(reverse('protocols:approve', args=[unassigned.pk]))
-        self.assertEqual(refused.status_code, 400)
+        revision_query = {'expected_revision': unassigned.revision}
+        refused = self.client.post(reverse(
+            'protocols:approve', args=[unassigned.pk], query=revision_query,
+        ))
+        self.assertContains(refused, 'Согласование этого протокола вам недоступно.', status_code=400)
         returned = self.client.post(
-            reverse('protocols:return_for_revision', args=[unassigned.pk]),
+            reverse('protocols:return_for_revision', args=[unassigned.pk], query=revision_query),
             {'comment': 'Попытка не назначенного согласующего.'},
         )
-        self.assertEqual(returned.status_code, 400)
+        self.assertContains(
+            returned, 'Возврат этого протокола на доработку вам недоступен.', status_code=400,
+        )
         self.assertEqual(
             ProtocolApproval.objects.get(protocol=unassigned, user=self.reviewer).status,
             ProtocolApproval.Status.PENDING,
@@ -624,8 +631,10 @@ class ProtocolApprovalWorkflowTests(TestCase):
 
         # The executor approves, then the reviewer sends the whole round back
         # while the observer is still pending.
-        approve_protocol(protocol, self.executor)
-        return_protocol_for_revision(protocol, self.reviewer, 'Уточнить формулировку решения.')
+        approve_protocol(protocol, self.executor, expected_revision=protocol.revision)
+        return_protocol_for_revision(
+            protocol, self.reviewer, 'Уточнить формулировку решения.', expected_revision=protocol.revision,
+        )
         protocol.refresh_from_db()
 
         self.assertEqual((protocol.status, protocol.revision), (Protocol.Status.REVISION, 1))
@@ -696,13 +705,13 @@ class ProtocolApprovalWorkflowTests(TestCase):
         send_protocol_for_approval(protocol, self.author)
         protocol.refresh_from_db()
 
-        approve_protocol(protocol, self.reviewer)
+        approve_protocol(protocol, self.reviewer, expected_revision=protocol.revision)
         protocol.refresh_from_db()
         # Still one pending approval, so nothing is archived and no task exists.
         self.assertEqual(protocol.status, Protocol.Status.APPROVAL)
         self.assertFalse(Task.objects.filter(source_type=Task.SourceType.PROTOCOL_ACTION).exists())
 
-        approve_protocol(protocol, self.executor)
+        approve_protocol(protocol, self.executor, expected_revision=protocol.revision)
         protocol.refresh_from_db()
 
         self.assertEqual(protocol.status, Protocol.Status.ARCHIVED)
@@ -723,7 +732,7 @@ class ProtocolApprovalWorkflowTests(TestCase):
         )
         # A repeated or stale approval changes nothing and creates no duplicate.
         with self.assertRaises(ProtocolWorkflowError):
-            approve_protocol(protocol, self.reviewer)
+            approve_protocol(protocol, self.reviewer, expected_revision=protocol.revision)
         self.assertEqual(
             Task.objects.filter(protocol=protocol, source_type=Task.SourceType.PROTOCOL_ACTION).count(),
             2,
@@ -787,7 +796,7 @@ class ProtocolActionSplitTests(TestCase):
         send_protocol_for_approval(protocol, self.author)
         protocol.refresh_from_db()
         for user in assignees:
-            approve_protocol(protocol, user)
+            approve_protocol(protocol, user, expected_revision=protocol.revision)
             protocol.refresh_from_db()
         return protocol, action
 
@@ -1103,7 +1112,10 @@ class ProtocolApprovalUiTests(TestCase):
         self.assertEqual(approval.status, ProtocolApproval.Status.PENDING)
 
         # A return needs a comment, and refusing it keeps the page usable.
-        return_url = reverse('protocols:return_for_revision', args=[protocol.pk])
+        return_url = reverse(
+            'protocols:return_for_revision', args=[protocol.pk],
+            query={'expected_revision': approval.revision},
+        )
         empty = self.client.post(return_url, {'comment': '   '})
         self.assertEqual(empty.status_code, 400)
         self.assertContains(empty, 'Укажите причину возврата на доработку.', status_code=400)
@@ -1140,6 +1152,97 @@ class ProtocolApprovalUiTests(TestCase):
             [group['revision'] for group in history.context['approval_revisions']], [2, 1]
         )
         self.assertContains(history, 'Уточните сроки.')
+
+    def test_decisions_from_the_previous_round_leave_the_new_round_intact(self):
+        protocol = create_protocol(self.quality, self.author)
+        detail_url = reverse('protocols:detail', args=[protocol.pk])
+        send_url = reverse('protocols:send_for_approval', args=[protocol.pk])
+        self.client.force_login(self.author)
+        self.assertRedirects(self.client.post(send_url, self._payload()), detail_url)
+        self.client.force_login(self.reviewer)
+        first_page = self.client.get(detail_url)
+        self.assertContains(first_page, 'Редакция 1')
+        self.assertContains(first_page, 'data-protocol-content-approval-revision="1"')
+        self.assertNotContains(first_page, 'data-protocol-workflow-submit disabled')
+        decisions = ('approve', 'return_for_revision')
+        old_urls = {
+            decision: reverse(
+                f'protocols:{decision}', args=[protocol.pk], query={'expected_revision': 1},
+            )
+            for decision in decisions
+        }
+        for url in old_urls.values():
+            self.assertContains(first_page, f'data-confirm-url="{url}"')
+        self.assertRedirects(
+            self.client.post(old_urls['return_for_revision'], {'comment': 'Уточните сроки.'}),
+            detail_url,
+        )
+        self.client.force_login(self.author)
+        self.assertRedirects(self.client.post(send_url, self._payload()), detail_url)
+        self.client.force_login(self.reviewer)
+
+        protocol.refresh_from_db()
+        self.assertEqual((protocol.status, protocol.revision), (Protocol.Status.APPROVAL, 2))
+        tracked = (
+            Protocol.objects.filter(pk=protocol.pk),
+            protocol.approvals.all(),
+            Task.objects.filter(protocol=protocol),
+            protocol.history_events.all(),
+            protocol.comments.all(),
+        )
+        before = [list(rows.order_by('pk').values()) for rows in tracked]
+        for decision, stale_url in old_urls.items():
+            with self.subTest(decision=decision):
+                refused = self.client.post(stale_url, {'comment': 'Причина со старой страницы.'})
+                self.assertContains(
+                    refused, 'Протокол изменился. Обновите страницу и повторите действие.',
+                    status_code=400,
+                )
+                self.assertEqual([list(rows.order_by('pk').values()) for rows in tracked], before)
+
+        live_panel = self.client.get(reverse('protocols:approval_fragment', args=[protocol.pk])).json()['html']
+        self.assertEqual(live_panel.count('data-protocol-workflow-submit disabled'), 2)
+        for decision in decisions:
+            url = reverse(
+                f'protocols:{decision}', args=[protocol.pk], query={'expected_revision': 2},
+            )
+            self.assertIn(f'data-confirm-url="{url}"', live_panel)
+            if decision == 'return_for_revision':
+                self.client.force_login(self.executor)
+            self.assertRedirects(self.client.post(url, {'comment': 'Проверены сроки.'}), detail_url)
+        protocol.refresh_from_db()
+        self.assertEqual((protocol.status, protocol.revision), (Protocol.Status.REVISION, 2))
+        self.assertEqual(
+            dict(protocol.approvals.filter(revision=2).values_list('user_id', 'status')),
+            {self.reviewer.pk: ProtocolApproval.Status.APPROVED,
+             self.executor.pk: ProtocolApproval.Status.RETURNED},
+        )
+
+    def test_both_decisions_require_a_valid_revision_and_csrf(self):
+        protocol = create_protocol(self.quality, self.author)
+        self.client.force_login(self.author)
+        self.client.post(reverse('protocols:send_for_approval', args=[protocol.pk]), self._payload())
+        self.client.force_login(self.reviewer)
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.force_login(self.reviewer)
+        for decision in ('approve', 'return_for_revision'):
+            url = reverse(f'protocols:{decision}', args=[protocol.pk])
+            data = {'comment': 'Уточните сроки.'}
+            for query in (
+                '', '?expected_revision=', '?expected_revision=wrong', '?expected_revision=0',
+                '?expected_revision=-1', '?expected_revision=1.0', '?expected_revision=2147483648',
+                '?expected_revision=1&expected_revision=1',
+            ):
+                with self.subTest(decision=decision, query=query):
+                    refused = self.client.post(url + query, data)
+                    self.assertContains(
+                        refused, 'Протокол изменился. Обновите страницу и повторите действие.',
+                        status_code=400,
+                    )
+            self.assertEqual(csrf_client.post(url + '?expected_revision=1', data).status_code, 403)
+        protocol.refresh_from_db()
+        self.assertEqual((protocol.status, protocol.revision), (Protocol.Status.APPROVAL, 1))
+        self.assertEqual(protocol.approvals.filter(status=ProtocolApproval.Status.PENDING).count(), 2)
 
     def test_cancelling_the_send_modal_leaves_the_editor_posting_to_save(self):
         """The editor form must never keep the submission endpoint after «Отмена».

@@ -302,8 +302,8 @@ def can_decide_version(version, user):
     return version.approvals.filter(user=user, status='PENDING').exists()
 
 
-def open_acknowledgement_task(document, user):
-    """This user's open «Ознакомиться» entry on the document's current version.
+def open_acknowledgement_task(document, user, *, version_id):
+    """This user's open «Ознакомиться» entry if that version is still current.
 
     The acknowledgement button exists exactly when this returns a task: a
     person nobody asked has nothing to confirm, and a version already confirmed
@@ -316,6 +316,7 @@ def open_acknowledgement_task(document, user):
     return (
         Task.objects.filter(
             source_type=Task.SourceType.DOCUMENT_ACK,
+            document_version_id=version_id,
             document_version__document=document,
             document_version__is_current=True,
             individual_assignee=user,

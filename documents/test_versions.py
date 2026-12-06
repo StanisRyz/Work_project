@@ -79,14 +79,12 @@ class DocumentVersionTests(TestCase):
         )
         self.assertEqual(old.status_code, 200)
         self.assertEqual(b''.join(old.streaming_content), b'%PDF-1.4 v1')
-        old.close()
 
         # The document download now resolves to the new current version.
         current = self.client.get(
             reverse('documents:document_download', args=[self.document.pk])
         )
         self.assertEqual(b''.join(current.streaming_content), b'%PDF-1.4 v2')
-        current.close()
 
     def test_only_a_manager_may_add_or_restore_a_version(self):
         """A normal user reads and downloads; every write answers 403."""
@@ -99,7 +97,7 @@ class DocumentVersionTests(TestCase):
             reverse('documents:document_version_download', args=[self.document.pk, self.first.pk])
         )
         self.assertEqual(download.status_code, 200)
-        download.close()
+        self.assertEqual(b''.join(download.streaming_content), b'%PDF-1.4 v1')
 
         forbidden = (
             ('post', reverse('documents:document_version_add', args=[self.document.pk]),

@@ -1,3 +1,4 @@
+import os
 import shutil
 import sqlite3
 import subprocess
@@ -8,10 +9,10 @@ from unittest import mock
 
 from django.conf import settings
 from django.core.management import CommandError, call_command
-from django.db import connection
-from django.test import SimpleTestCase, TestCase, override_settings
+from django.db import DatabaseError, connection, connections
+from django.db.utils import ConnectionHandler
+from django.test import SimpleTestCase, override_settings
 
-from acts.models import Act
 from maintenance import database_transfer as dt
 from maintenance import preflight
 
@@ -25,28 +26,48 @@ def check_by_name(report, name):
     raise AssertionError(f'В отчёте нет проверки {name}: {[c["name"] for c in report["checks"]]}')
 
 
-class SourcePreflightTests(BundleFixtureMixin, TestCase):
+class SourcePreflightTests(BundleFixtureMixin, SimpleTestCase):
     """The source check is read-only and must catch every export blocker."""
 
+    databases = {'default'}
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        directory = Path(cls.enterClassContext(
+            tempfile.TemporaryDirectory(prefix='preflight-template-'),
+        ))
+        cls.template = directory / 'migrated.sqlite3'
+        completed = _sqlite_command(cls.template, 'migrate', '--noinput')
+        if completed.returncode:
+            raise AssertionError(completed.stdout + completed.stderr)
+
     def setUp(self):
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory(prefix='preflight-source-')))
+        self.database_copy = directory / 'db.sqlite3'
+        shutil.copyfile(self.template, self.database_copy)
+
+        # Preflight reads both the SQLite file and its Django rows through
+        # the default alias, regardless of the surrounding suite's backend.
+        original_connection = connections['default']
+        source_connections = ConnectionHandler({
+            'default': {'ENGINE': 'django.db.backends.sqlite3', 'NAME': self.database_copy},
+        })
+        source = source_connections['default']
+        connections['default'] = source
+        self.addCleanup(connections.__setitem__, 'default', original_connection)
+        self.addCleanup(source.close)
         self.setUpBundleData()
-        # Tests run against an in-memory SQLite database, so the *file* checks
-        # are pointed at a stand-in copy on disk.
-        self.database_copy = self.output_parent / 'db-copy.sqlite3'
-        self.database_copy.write_bytes(b'SQLite format 3\x00')
+        self.enterContext(override_settings(MEDIA_ROOT=self.media_root))
 
     def _run(self, **kwargs):
         kwargs.setdefault('source_media_root', self.media_root)
         kwargs.setdefault('allow_default_database', True)
-        with mock.patch.object(connection, 'vendor', 'sqlite'):
-            with mock.patch.object(
-                preflight, 'get_sqlite_database_path', return_value=self.database_copy
-            ):
-                with override_settings(MEDIA_ROOT=self.media_root):
-                    return preflight.run_source_preflight(**kwargs)
+        return preflight.run_source_preflight(**kwargs)
 
     def test_a_healthy_source_passes_every_check(self):
         self.add_attachment()
+        database_before = self.database_copy.read_bytes()
 
         report = self._run()
 
@@ -57,6 +78,7 @@ class SourcePreflightTests(BundleFixtureMixin, TestCase):
         self.assertEqual(report['summary']['models'], len(dt.TRANSFERABLE_MODELS))
         self.assertGreater(report['summary']['total_rows'], 0)
         self.assertEqual(report['summary']['attachments']['files_present'], 1)
+        self.assertTrue(self.database_copy.read_bytes() == database_before, 'Preflight changed the source file.')
 
     def test_a_non_sqlite_backend_is_refused(self):
         with mock.patch.object(connection, 'vendor', 'postgresql'):
@@ -75,8 +97,6 @@ class SourcePreflightTests(BundleFixtureMixin, TestCase):
         self.assertIn('integrity_check', report['failures'])
 
     def test_an_unreadable_database_becomes_a_reported_failure(self):
-        from django.db import DatabaseError
-
         with mock.patch.object(
             preflight, 'sqlite_integrity_check', side_effect=DatabaseError('database disk image is malformed')
         ):
@@ -98,7 +118,6 @@ class SourcePreflightTests(BundleFixtureMixin, TestCase):
 
     def test_a_wrong_declared_attachment_size_is_detected(self):
         attachment = self.add_attachment(content=b'four')
-        Act.objects.filter(pk=self.act.pk).exists()  # keep the act referenced
         attachment.file_size = 999
         attachment.save(update_fields=['file_size'])
 
@@ -143,7 +162,7 @@ class SourcePreflightTests(BundleFixtureMixin, TestCase):
         self.assertNotIn(str(separate), str(report))
 
     def test_the_working_database_is_refused_without_the_explicit_flag(self):
-        with mock.patch.object(preflight, 'is_default_working_database', return_value=True):
+        with override_settings(BASE_DIR=self.database_copy.parent):
             report = self._run(allow_default_database=False)
 
         self.assertFalse(report['ok'])
@@ -152,7 +171,7 @@ class SourcePreflightTests(BundleFixtureMixin, TestCase):
         self.assertIn('--allow-default-database', entry['details'])
 
     def test_the_working_database_is_only_a_warning_with_the_flag(self):
-        with mock.patch.object(preflight, 'is_default_working_database', return_value=True):
+        with override_settings(BASE_DIR=self.database_copy.parent):
             report = self._run(allow_default_database=True)
 
         entry = check_by_name(report, 'database_copy')
@@ -163,33 +182,20 @@ class SourcePreflightTests(BundleFixtureMixin, TestCase):
         attachment = self.add_attachment()
         (self.media_root / attachment.file.name).unlink()
 
-        with mock.patch.object(connection, 'vendor', 'sqlite'):
-            with override_settings(MEDIA_ROOT=self.media_root):
-                with self.assertRaises(CommandError):
-                    call_command(
-                        'check_migration_source',
-                        '--allow-default-database',
-                        '--source-media-root',
-                        str(self.media_root),
-                    )
+        with self.assertRaisesMessage(CommandError, 'attachment_files'):
+            call_command('check_migration_source', '--source-media-root', str(self.media_root))
 
     def test_the_command_writes_a_json_report(self):
         target = Path(tempfile.mkdtemp(prefix='preflight-')) / 'report.json'
         self.addCleanup(shutil.rmtree, target.parent, ignore_errors=True)
 
-        with mock.patch.object(connection, 'vendor', 'sqlite'):
-            with mock.patch.object(
-                preflight, 'get_sqlite_database_path', return_value=self.database_copy
-            ):
-                with override_settings(MEDIA_ROOT=self.media_root):
-                    call_command(
-                        'check_migration_source',
-                        '--allow-default-database',
-                        '--source-media-root',
-                        str(self.media_root),
-                        '--json-report',
-                        str(target),
-                    )
+        call_command(
+            'check_migration_source',
+            '--source-media-root',
+            str(self.media_root),
+            '--json-report',
+            str(target),
+        )
 
         self.assertTrue(target.is_file())
         self.assertIn('"checks"', target.read_text(encoding='utf-8'))
@@ -235,36 +241,27 @@ class RealCorruptedSqliteTests(SimpleTestCase):
         path = self.work_dir / 'not-a-database.sqlite3'
         path.write_bytes(b'SQLite format 3\x00' + b'\xff' * 4096)
 
-        completed = subprocess.run(
-            [
-                sys.executable,
-                str(Path(settings.BASE_DIR) / 'manage.py'),
-                'check_migration_source',
-                '--allow-default-database',
-            ],
-            cwd=str(settings.BASE_DIR),
-            env={
-                **_clean_environment(),
-                'DATABASE_ENGINE': 'sqlite',
-                'SQLITE_DB_PATH': str(path),
-                'PYTHONIOENCODING': 'utf-8',
-            },
-            capture_output=True,
-            text=True,
-            encoding='utf-8',
-            errors='replace',
-            timeout=300,
-        )
+        completed = _sqlite_command(path, 'check_migration_source', '--allow-default-database')
 
-        self.assertNotEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+        self.assertEqual(completed.returncode, 1, completed.stdout + completed.stderr)
+        self.assertIn('[FAILED]  integrity_check:', completed.stdout)
 
 
-def _clean_environment():
-    import os
-
-    environment = {
-        key: value
-        for key, value in os.environ.items()
-        if key not in {'DATABASE_ENGINE', 'SQLITE_DB_PATH', 'MEDIA_ROOT_PATH'}
-    }
-    return environment
+def _sqlite_command(path, *args):
+    return subprocess.run(
+        [sys.executable, str(Path(settings.BASE_DIR) / 'manage.py'), *args],
+        cwd=settings.BASE_DIR,
+        env={
+            **os.environ,
+            'APP_ENV': 'test',
+            'DATABASE_ENGINE': 'sqlite',
+            'SQLITE_DB_PATH': str(path),
+            'MEDIA_ROOT_PATH': str(path.parent),
+            'PYTHONIOENCODING': 'utf-8',
+        },
+        capture_output=True,
+        text=True,
+        encoding='utf-8',
+        errors='replace',
+        timeout=300,
+    )

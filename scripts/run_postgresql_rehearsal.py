@@ -772,7 +772,7 @@ def render_markdown(report):
     add('## Итоговая сверка')
     add('')
     add(f'- Результат: {verification["ok"]}')
-    add(f'- Полный перенос: {verification["complete_transfer"]}')
+    add(f'- Пакет без отмеченных отсутствующих вложений: {verification["complete_transfer"]}')
     add(f'- Совпало моделей: {verification["models_matched"]}/{verification["models_total"]}')
     add(f'- Проверено файлов media: {verification["media_checked"]}/{verification["media_expected"]}')
     if verification['relational_problems']:

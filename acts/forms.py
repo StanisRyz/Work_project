@@ -1,11 +1,14 @@
+import json
 import re
 from datetime import date
 
 from django import forms
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
+from django.core.serializers.json import DjangoJSONEncoder
 from django.forms import BaseInlineFormSet, inlineformset_factory, modelformset_factory
 from django.utils import timezone
+from django.utils.crypto import salted_hmac
 
 from accounts.models import Department
 from references.models import DefectType, Operation
@@ -294,7 +297,7 @@ class BaseActDefectFormSet(BaseInlineFormSet):
         super().__init__(*args, **kwargs)
         # Preserve old mixed acts while editing their existing rows; new acts
         # and newly added defects always inherit the first live defect's цех.
-        self.original_workshops = dict(self.get_queryset().values_list('pk', 'workshop'))
+        self.original_workshops = {defect.pk: defect.workshop for defect in self.get_queryset()}
 
     @property
     def has_legacy_workshops(self):
@@ -345,6 +348,21 @@ ActDefectEditFormSet = inlineformset_factory(
     validate_min=True,
     can_delete=True,
 )
+
+
+def act_edit_source_version(act, defects):
+    """Fingerprint editable data within this act's current workflow round."""
+    def field_values(instance, names):
+        return [instance._meta.get_field(name).value_from_object(instance) for name in names]
+
+    state = (
+        act.pk, act.status_id, act.ko_round, act.number,
+        field_values(act, ActCreateForm.Meta.fields),
+        [(defect.pk, field_values(defect, ActDefectForm.Meta.fields))
+         for defect in sorted(defects, key=lambda defect: defect.pk)],
+    )
+    data = json.dumps(state, cls=DjangoJSONEncoder, separators=(',', ':'))
+    return salted_hmac('acts.edit.source_version', data, algorithm='sha256').hexdigest()
 
 
 class KoDecisionForm(forms.ModelForm):

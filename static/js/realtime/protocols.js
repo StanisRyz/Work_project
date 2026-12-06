@@ -97,6 +97,7 @@
     }
 
     const contentElement = document.querySelector('[data-live-protocol-content]');
+    const approvalElement = document.querySelector('[data-live-protocol-approval]');
 
     // The status and the fingerprint of the document block the page was
     // rendered with. A fragment carrying the same fingerprint describes the
@@ -106,6 +107,27 @@
     // changed — and disabled «Сохранить черновик» on top of it.
     let contentRevision = config.dataset.contentRevision || '';
     let protocolStatus = config.dataset.liveProtocolStatus || '';
+    let workflowActionsDisabled = false;
+
+    // The approval panel and the document may arrive in either order. The
+    // confirmation URL is usable only with the corresponding document on
+    // screen. Other tabs keep the revision of the page the reader opened.
+    const updateApprovalActions = () => {
+        const actions = approvalElement?.querySelector('[data-protocol-approval-actions]');
+        if (!actions) {
+            return;
+        }
+        const shownRevision = contentElement
+            ? contentElement.querySelector('[data-protocol-content-approval-revision]')
+                ?.dataset.protocolContentApprovalRevision
+            : config.dataset.protocolRevision;
+        const stale = shownRevision !== actions.dataset.protocolApprovalActions;
+        actions.querySelectorAll('button').forEach((button) => {
+            button.disabled = stale || workflowActionsDisabled;
+        });
+        const notice = approvalElement.querySelector('[data-protocol-approval-stale]');
+        notice.hidden = !stale;
+    };
 
     // -- dirty-state tracking ---------------------------------------------
     //
@@ -173,6 +195,7 @@
     const disableStaleWorkflowActions = () => {
         // These act on a status that no longer exists. Ordinary fields stay
         // editable so nothing typed is lost.
+        workflowActionsDisabled = true;
         document.querySelectorAll('[data-protocol-workflow-submit]').forEach((button) => {
             button.disabled = true;
         });
@@ -245,6 +268,9 @@
                     return;
                 }
                 element.innerHTML = payload.html;
+                if (options.afterReplace) {
+                    options.afterReplace();
+                }
                 if (window.qualityFragments) {
                     // The protocol editor re-binds itself through the very same
                     // initialiser after the swap.
@@ -266,13 +292,19 @@
     // `guardDirty` — there is nothing in them to lose.
     Object.assign(blocks, {
         heading: makeBlock('[data-live-protocol-heading]', 'headingUrl'),
-        approval: makeBlock('[data-live-protocol-approval]', 'approvalUrl'),
-        content: makeBlock('[data-live-protocol-content]', 'contentUrl', { guardDirty: true }),
+        approval: makeBlock('[data-live-protocol-approval]', 'approvalUrl', {
+            afterReplace: updateApprovalActions,
+        }),
+        content: makeBlock('[data-live-protocol-content]', 'contentUrl', {
+            guardDirty: true,
+            afterReplace: updateApprovalActions,
+        }),
         history: makeBlock('[data-live-protocol-history]', 'historyUrl'),
         comments: makeBlock('[data-live-protocol-comments]', 'commentsUrl'),
         attachments: makeBlock('[data-live-protocol-attachments]', 'attachmentsUrl'),
         activities: makeBlock('[data-live-protocol-activities]', 'activitiesUrl'),
     });
+    updateApprovalActions();
 
     const refresh = (names) => {
         names.forEach((name) => {

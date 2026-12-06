@@ -139,7 +139,7 @@ class ActViewTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertNotIn('pattern', response.context['form'].fields['nomenclature'].widget.attrs)
-        self.assertContains(response, 'js/act_create.js?v=20261205-1')
+        self.assertContains(response, 'js/act_create.js')
         self.assertContains(response, 'Создание акта')
         self.assertContains(response, 'Операционный контроль')
         self.assertContains(response, 'class="act-form-section act-defect-section"', html=False)
@@ -336,10 +336,12 @@ class ActViewTests(TestCase):
             description='Исходное описание', detected_at=timezone.localdate(),
         )
         self.client.force_login(self.otk_user)
+        edit_url = reverse('acts:edit', args=[act.pk])
 
         response = self.client.post(
-            reverse('acts:edit', args=[act.pk]),
+            edit_url,
             {
+                'source_version': self.client.get(edit_url).context['source_version'],
                 'number_suffix': '34',
                 'customer': 'Заказчик',
                 'order_number': '100-3',
@@ -370,8 +372,9 @@ class ActViewTests(TestCase):
 
         # Existing quantity validation must still reject an invalid edit.
         response = self.client.post(
-            reverse('acts:edit', args=[act.pk]),
+            edit_url,
             {
+                'source_version': self.client.get(edit_url).context['source_version'],
                 'number_suffix': '34',
                 'customer': 'Заказчик',
                 'order_number': '100-3',

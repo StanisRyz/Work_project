@@ -1,7 +1,62 @@
 # Agent Notes
 
-Rules for changing this codebase. Every statement here is backed by current
-code. Product and operational detail lives in `docs/` — do not duplicate it.
+Rules for coordinating work and changing this codebase. The technical rules
+reflect the current code. Keep product and operational detail in `docs/`.
+
+## Оркестрация проекта
+
+Основной чат проекта — оркестратор репозитория `StanisRyz/Work_project`.
+Владелец определяет цели и приоритеты. Оркестратор обсуждает с владельцем
+варианты и критерии приёмки. Реализация начинается по поручению владельца.
+
+- Оркестратор обсуждает с владельцем цели и приоритеты, формулирует поручения,
+  выбирает и координирует исполнителей, принимает их отчёты и доводит итог
+  до владельца. Чтение репозитория, анализ реализации, правки, прогоны и
+  проверку результата выполняют назначенные агенты и представляют результаты
+  в отчётах.
+- Оркестратор принимает обратимые технические решения в рамках поручения.
+  Существенные изменения требований, сроков или пользовательского сценария
+  требуют решения владельца.
+- Для публикации (включая `git push`), развёртывания и необратимых действий
+  нужно явное поручение владельца на соответствующее действие. Это правило
+  действует и при работе по историческому порядку из [tasksandreports](tasksandreports/README.md).
+- Малую связанную задачу получает один агент. Независимые части выполняйте
+  параллельно. Если нужна отдельная приёмка, назначьте для неё другого агента.
+  До параллельной работы согласуйте интерфейсы и разведите зоны правок. Каждому
+  агенту укажите цель, границы задачи, критерии готовности и нужные проверки.
+
+### Выбор модели
+
+Рекомендуемый режим основного чата — **GPT-6.2 Sol High**. Модель и уровень
+рассуждения выбирайте по сложности задачи, цене ошибки и доступным лимитам.
+
+| Задача | Рекомендуемая модель и уровень |
+| --- | --- |
+| Поиск, сверка фактов, малые правки | GPT-6.2 Sol Low или Medium |
+| Реализация и тесты | GPT-6.2 Sol Medium или High |
+| Сложная диагностика, если после High остаётся существенная неопределённость | GPT-6.2 Sol xhigh |
+| Архитектура, миграции данных, независимое ревью | GPT-6.2 Astra Medium или High |
+| Редкие задачи с высокой ценой ошибки | GPT-6.2 Astra xhigh, Max или Ultra при доступности |
+
+При каждом запуске одного или нескольких агентов оркестратор прямо сообщает
+владельцу о запуске в основном чате и указывает фактически выбранную модель и
+уровень рассуждения каждого агента.
+
+По запросу владельца сообщайте, какие модели и уровни использовались фактически.
+
+### Приёмка и отчёт
+
+Для крупного нововведения исполнитель или агент приёмки готовит 2–3 снимка
+рабочей сборки на тестовых данных. Покажите ключевые состояния и мобильный вид,
+если предусмотрен мобильный сценарий. Оркестратор прикладывает снимки к итогу
+задачи.
+Мелкие правки по умолчанию принимаются без снимков. Для крупного серверного
+изменения покажите видимый результат или диагностический экран, если уместно,
+либо укажите проверку, которая подтверждает результат.
+
+В итоге каждой задачи укажите, что сделано, что проверено и что осталось
+проверить. Согласованные цели, приоритеты, критерии готовности и фактические
+результаты проверок фиксируйте в [дорожной карте](docs/roadmap.md).
 
 ## Project snapshot
 
@@ -1596,7 +1651,11 @@ tasks never live inside `acts`.
   reuses it: the JSON endpoints (`entry_create`, `entry_manual_create`,
   production confirm/unlock, `entry_delete`, all through
   `@workup_manager_required` → JSON 403) and
-  `WindingEntryAdmin.has_add/change/delete_permission`. ОТК, КО, ТО, MAS and
+  `WindingEntryAdmin.has_change_permission` / `has_delete_permission`,
+  which also require the corresponding Django Admin permission. Create and
+  recalculate entries in the calculator. Admin offers a link to it, permits
+  editing production fields and supports single and bulk deletion.
+  `WindingEntryAdmin.has_add_permission` always returns false. ОТК, КО, ТО, MAS and
   Руководитель stay read-only, and no view, template or script restates the
   rule. It never keys on `department.code`, a username or `is_staff`. The
   department «Планово-диспетчерская служба» (`PDO`, seeded idempotently by
@@ -4069,6 +4128,7 @@ For deployment-facing changes also run the read-only `check_logging`,
 
 | Need | Read |
 | --- | --- |
+| Agreed goals, priorities, and acceptance results | [docs/roadmap.md](docs/roadmap.md) |
 | Roles, visibility, statuses, tasks, notifications | [docs/domain.md](docs/domain.md) |
 | Layers, dependencies, sources of truth | [docs/architecture.md](docs/architecture.md) |
 | Event contract, SSE, sync, tabs | [docs/realtime.md](docs/realtime.md) |

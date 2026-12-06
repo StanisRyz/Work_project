@@ -120,7 +120,7 @@ class SystemAttachmentTests(TestCase):
         preview = self.client.get(thumb)
         self.assertEqual(preview.status_code, 200)
         self.assertEqual(preview['Content-Type'], 'image/jpeg')
-        preview.close()
+        self.assertEqual(b''.join(preview.streaming_content), b'binary-content')
         self.assertEqual(
             self.client.get(reverse('documents:system_preview', args=['protocols', self.protocol_attachment.pk])).status_code,
             404,
@@ -156,7 +156,7 @@ class SystemAttachmentTests(TestCase):
                     reverse('documents:system_download', args=[source, attachment_id])
                 )
                 self.assertEqual(download.status_code, 200)
-                download.close()
+                self.assertEqual(b''.join(download.streaming_content), b'binary-content')
 
     # -- 2. immutability ---------------------------------------------------
 
@@ -195,9 +195,11 @@ class SystemAttachmentTests(TestCase):
             ('tasks', self.task.pk, self.task_attachment.pk),
         ):
             self.client.get(reverse('documents:system_record', args=[source, object_id]))
-            self.client.get(
+            download = self.client.get(
                 reverse('documents:system_download', args=[source, attachment_id])
-            ).close()
+            )
+            self.assertEqual(download.status_code, 200)
+            self.assertEqual(b''.join(download.streaming_content), b'binary-content')
 
         # The library's own tables never learned about these files.
         self.assertFalse(Document.objects.exists())

@@ -9,12 +9,15 @@ so the outcome would prove nothing. On PostgreSQL they are required and must
 never be disabled to make CI pass.
 """
 
-import threading
 from datetime import timedelta
+from functools import partial
+from threading import Barrier
+from unittest import mock
 
 from django.contrib.auth.models import User
 from django.db import connection, connections, transaction
-from django.test import SimpleTestCase, TransactionTestCase, skipUnlessDBFeature
+from django.test import Client, SimpleTestCase, TransactionTestCase, skipUnlessDBFeature
+from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import Department, UserProfile
@@ -22,18 +25,17 @@ from acts.models import (
     Act,
     ActCorrectiveAction,
     ActCorrectiveActionAssignee,
+    ActDefect,
     ActHistoryEvent,
     ActRootAnalysis,
 )
-from acts.services import ActWorkflowError, approve_act, send_to_ko
+from acts.services import ActWorkflowError, approve_act, lock_act_for_update, send_to_ko
+from ecosystem.testing import run_database_workers
 from references.models import ActStatus, DefectType, Operation, TaskStatus
 from tasks.models import Task, TaskAssignee
 from tasks.services import TaskWorkflowError, complete_task
 
-# Every worker joins with a finite timeout so a lost wake-up fails the test
-# instead of hanging a GitHub Actions job forever.
 BARRIER_TIMEOUT = 20
-JOIN_TIMEOUT = 60
 
 
 def run_in_parallel(targets):
@@ -43,30 +45,22 @@ def run_in_parallel(targets):
     thread) and closes it in a `finally`, so no connection leaks into the next
     test.
     """
-    barrier = threading.Barrier(len(targets), timeout=BARRIER_TIMEOUT)
-    results = [None] * len(targets)
+    barrier = Barrier(len(targets), timeout=BARRIER_TIMEOUT)
 
-    def worker(index, target):
+    def worker(target):
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT pg_backend_pid()')
+            backend_pid = cursor.fetchone()[0]
+        barrier.wait()
         try:
-            barrier.wait()
-            try:
-                results[index] = ('ok', target())
-            except Exception as exc:  # noqa: BLE001 - recorded and asserted on
-                results[index] = ('error', exc)
-        finally:
-            connections.close_all()
+            outcome = ('ok', target())
+        except (ActWorkflowError, TaskWorkflowError) as exc:
+            outcome = ('error', exc)
+        return backend_pid, outcome
 
-    threads = [
-        threading.Thread(target=worker, args=(index, target), daemon=True)
-        for index, target in enumerate(targets)
-    ]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join(timeout=JOIN_TIMEOUT)
-    for thread in threads:
-        assert not thread.is_alive(), 'A concurrent worker did not finish before the timeout.'
-    return results
+    results = run_database_workers(partial(worker, target) for target in targets)
+    assert len({pid for pid, _ in results}) == len(targets), 'Workers shared a database connection.'
+    return [outcome for _, outcome in results]
 
 
 def outcomes(results):
@@ -76,8 +70,6 @@ def outcomes(results):
 @skipUnlessDBFeature('has_select_for_update')
 class ActConcurrencyTests(TransactionTestCase):
     """Two simultaneous requests must produce exactly one applied transition."""
-
-    reset_sequences = True
 
     def setUp(self):
         self.status_created, _ = ActStatus.objects.get_or_create(
@@ -122,6 +114,63 @@ class ActConcurrencyTests(TransactionTestCase):
         }
         values.update(overrides)
         return Act.objects.create(**values)
+
+    def test_two_simultaneous_editor_posts_save_once(self):
+        operation, _ = Operation.objects.get_or_create(
+            code='OPERATIONAL_CONTROL', defaults={'name': 'Операционный контроль'},
+        )
+        defect_type, _ = DefectType.objects.get_or_create(
+            code='SIZE_NONCONFORMITY', defaults={'name': 'Несоответствие размеров'},
+        )
+        act = self._create_act(self.status_created, number='ОТК/34', customer='Заказчик')
+        defect = ActDefect.objects.create(
+            act=act, operation=operation, defect_type=defect_type, detected_at=timezone.localdate(),
+            workshop=ActDefect.Workshop.MP_SHOP, znp_number='1-1', party_number='2-2',
+            checked_quantity=10, nonconforming_quantity=1, mp_type='OL', description='Исходное описание',
+        )
+        edit_url = reverse('acts:edit', args=[act.pk])
+        first, second = Client(), Client()
+        first.force_login(self.otk_user)
+        second.force_login(self.otk_user)
+        version = first.get(edit_url).context['source_version']
+        self.assertEqual(second.get(edit_url).context['source_version'], version)
+
+        data = {
+            'source_version': version, 'number_suffix': '', 'customer': 'Заказчик',
+            'order_number': '100-3', 'nomenclature': 'Катушка', 'kd_designation': 'КД-103',
+            'defects-TOTAL_FORMS': '1', 'defects-INITIAL_FORMS': '1', 'defects-0-id': defect.pk,
+            'defects-0-workshop': defect.workshop, 'defects-0-znp_number': defect.znp_number,
+            'defects-0-party_number': defect.party_number, 'defects-0-checked_quantity': 10,
+            'defects-0-nonconforming_quantity': 1, 'defects-0-description': defect.description,
+            'defects-0-detected_at': defect.detected_at.isoformat(), 'defects-0-mp_type': defect.mp_type,
+            'defects-0-operation': operation.pk, 'defects-0-defect_type': defect_type.pk,
+        }
+        first_data = data | {'customer': 'Новый заказчик', 'defects-0-description': 'Первый дефект'}
+        second_data = data | {'nomenclature': 'Другая катушка', 'defects-0-description': 'Второй дефект'}
+        ready_to_lock = Barrier(2, timeout=BARRIER_TIMEOUT)
+
+        def lock_after_both_requests_reach_the_transaction(act):
+            ready_to_lock.wait()
+            return lock_act_for_update(act)
+
+        with mock.patch('acts.views.lock_act_for_update', side_effect=lock_after_both_requests_reach_the_transaction):
+            results = run_in_parallel([
+                partial(first.post, edit_url, first_data),
+                partial(second.post, edit_url, second_data),
+            ])
+
+        self.assertEqual(outcomes(results), ['ok', 'ok'])
+        responses = [response for _, response in results]
+        self.assertEqual(sorted(response.status_code for response in responses), [302, 409])
+        winner = first_data if responses[0].status_code == 302 else second_data
+        act.refresh_from_db()
+        defect.refresh_from_db()
+        self.assertEqual(act.customer, winner['customer'])
+        self.assertEqual(act.nomenclature, winner['nomenclature'])
+        self.assertEqual(defect.description, winner['defects-0-description'])
+        self.assertEqual(list(act.history_events.values_list('event_type', flat=True)), [
+            ActHistoryEvent.EventType.ACT_EDITED,
+        ])
 
     def test_two_simultaneous_send_to_ko_apply_the_transition_once(self):
         act = self._create_act(self.status_created)

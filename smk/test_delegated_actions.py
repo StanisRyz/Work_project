@@ -1,19 +1,21 @@
-from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from functools import partial
 from tempfile import TemporaryDirectory
 from threading import Barrier
 from uuid import uuid4
 
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import connections
+from django.db import connection
 from django.test import Client, TestCase, TransactionTestCase, skipUnlessDBFeature
 from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import Department, UserProfile
+from ecosystem.testing import run_database_workers
 from ecosystem.workdays import add_working_days
 from notifications.models import Notification
+from references.models import TaskStatus
 from smk.models import SmkCorrectiveAction, SmkHistoryEvent, SmkSource
 from smk.selectors import build_smk_list_state, get_source_detail
 from tasks.models import Task
@@ -322,25 +324,27 @@ class DelegatedCorrectiveActionTests(TestCase):
 
 
 class ConcurrentDelegatedCorrectiveActionTest(TransactionTestCase):
-    @staticmethod
-    def parallel_posts(url, user, payloads):
+    def parallel_posts(self, url, user, payloads):
         start = Barrier(len(payloads), timeout=15)
 
         def post(payload):
             client = Client()
-            try:
-                client.force_login(user)
-                start.wait()
-                response = client.post(url, payload)
-                return response.status_code, response.headers.get('Location')
-            finally:
-                connections.close_all()
+            client.force_login(user)
+            with connection.cursor() as cursor:
+                cursor.execute('SELECT pg_backend_pid()')
+                backend_pid = cursor.fetchone()[0]
+            start.wait()
+            response = client.post(url, payload)
+            return backend_pid, (response.status_code, response.headers.get('Location'))
 
-        with ThreadPoolExecutor(max_workers=len(payloads)) as pool:
-            return list(pool.map(post, payloads))
+        results = run_database_workers(partial(post, payload) for payload in payloads)
+        self.assertEqual(len({pid for pid, _ in results}), len(payloads))
+        return [response for _, response in results]
 
     @skipUnlessDBFeature('has_select_for_update')
     def test_parallel_create_and_parallel_completion_converge(self):
+        TaskStatus.objects.get_or_create(code='IN_PROGRESS', defaults={'name': 'В работе'})
+        TaskStatus.objects.get_or_create(code='COMPLETED', defaults={'name': 'Выполнено'})
         department = Department.objects.create(code='RACE_SMK', name='Проверочное подразделение')
         writer = DelegatedCorrectiveActionTests.employee('race_writer', UserProfile.Role.SMK, department)
         author = DelegatedCorrectiveActionTests.employee('race_author', UserProfile.Role.OTK, department)
@@ -357,6 +361,7 @@ class ConcurrentDelegatedCorrectiveActionTest(TransactionTestCase):
             'actions-TOTAL_FORMS': '0',
         }
         results = self.parallel_posts(reverse('smk:create'), writer, [create_data, create_data])
+        self.assertEqual([status for status, _ in results], [302, 302], results)
         source = SmkSource.objects.get()
         self.assertEqual(results, [(302, reverse('smk:detail', args=[source.pk]))] * 2)
         design = source.tasks.get()

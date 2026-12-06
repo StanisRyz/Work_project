@@ -1,16 +1,21 @@
+import re
+
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
-from django.db import transaction
+from django.db import connection, transaction
+from django.db.models import F
 from django.forms.utils import ErrorList
 from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.crypto import constant_time_compare
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
 from accounts.models import Department, UserProfile
@@ -29,6 +34,7 @@ from .forms import (
     ActDefectFormSet,
     ActDefectEditFormSet,
     ActDefectKoDecisionFormSet,
+    act_edit_source_version,
     KoDecisionForm,
     ReturnToOtkForm,
     ToAnalysisStructureForm,
@@ -366,52 +372,70 @@ def act_detail(request, pk):
 
 
 @login_required
+@never_cache
 def act_edit(request, pk):
     act = _get_act_for_detail(pk)
     if not can_view_act(act, request.user) or not can_edit_act(act, request.user):
         raise Http404('No Act matches the given query.')
 
+    edit_conflict = False
     if request.method == 'POST':
-        form = ActCreateForm(request.POST, instance=act)
-        defect_formset = ActDefectEditFormSet(request.POST, instance=act)
-        if form.is_valid() and defect_formset.is_valid():
-            try:
-                with transaction.atomic():
-                    # Re-read and lock the act before writing: it may have been
-                    # transferred out of CREATED_OTK since this form was opened,
-                    # and a full save would otherwise revert that transition.
-                    locked_act = lock_act_for_update(act)
-                    if not can_view_act(locked_act, request.user) or not can_edit_act(
-                        locked_act, request.user
-                    ):
-                        raise ActWorkflowError(
-                            'Акт уже передан дальше по маршруту, редактирование недоступно.'
-                        )
-                    act = form.save(commit=False)
-                    act.status = locked_act.status
+        source_version = request.POST.get('source_version', '')
+        if not re.fullmatch(r'[0-9a-f]{64}', source_version):
+            source_version = ''
+        try:
+            with transaction.atomic():
+                if connection.vendor == 'sqlite':
+                    # SQLite ignores SELECT FOR UPDATE. Reserve its writer lock
+                    # before reading so a simultaneous submit waits here,
+                    # instead of trying to upgrade an old read transaction.
+                    Act.objects.filter(pk=act.pk).update(updated_at=F('updated_at'))
+                act = lock_act_for_update(act)
+                # The entry guard may have cached the profile and substitutions
+                # before this request waited for the act lock.
+                editor = User.objects.select_related('userprofile').filter(
+                    pk=request.user.pk, is_active=True,
+                ).first()
+                if editor is None or not can_view_act(act, editor):
+                    raise Http404('No Act matches the given query.')
+                if not can_edit_act(act, editor):
+                    raise ActWorkflowError(
+                        'Этап акта или права доступа изменились, редактирование недоступно.'
+                    )
+                form = ActCreateForm(request.POST, instance=act)
+                defect_formset = ActDefectEditFormSet(request.POST, instance=act)
+                edit_conflict = not constant_time_compare(
+                    source_version, act_edit_source_version(act, defect_formset.get_queryset()),
+                )
+                valid = not edit_conflict and form.is_valid() and defect_formset.is_valid()
+                if valid:
+                    edited_act = form.save(commit=False)
                     defect_formset.save()
-                    # `due_date` is deliberately not recomputed: it was fixed
-                    # when the act was created and editing defect data — the
-                    # detection date included — must never move it.
-                    act.due_date = locked_act.due_date
-                    # `form.save(commit=False)` already resolved the business
-                    # number, including keeping a legacy one untouched.
-                    act.save()
+                    # Save only the editor's fields. The due date is set once
+                    # on creation and the workflow owns the remaining fields.
+                    edited_act.save(update_fields=['number', *form.Meta.fields, 'updated_at'])
                     add_act_history_event(
-                        act,
-                        request.user,
+                        edited_act,
+                        editor,
                         ActHistoryEvent.EventType.ACT_EDITED,
                         'Акт отредактирован до передачи в КО.',
                     )
-            except ActWorkflowError as exc:
-                messages.error(request, str(exc))
-                return _redirect_to_detail_tab(act, 'work')
+                else:
+                    transaction.set_rollback(True)
+        except Act.DoesNotExist as exc:
+            raise Http404('No Act matches the given query.') from exc
+        except ActWorkflowError as exc:
+            messages.error(request, str(exc))
+            return _redirect_to_detail_tab(act, 'work')
+        if valid:
             messages.success(request, 'Акт сохранён.')
             return _redirect_to_detail_tab(act, 'work')
-        messages.error(request, 'Проверьте данные формы редактирования акта.')
+        if not edit_conflict:
+            messages.error(request, 'Проверьте данные формы редактирования акта.')
     else:
         form = ActCreateForm(instance=act)
         defect_formset = ActDefectEditFormSet(instance=act)
+        source_version = act_edit_source_version(act, defect_formset.get_queryset())
 
     return render(
         request,
@@ -424,8 +448,11 @@ def act_edit(request, pk):
             'workshop_profiles': workshop_client_config(),
             'act': act,
             'is_edit': True,
+            'edit_conflict': edit_conflict,
+            'source_version': source_version,
             **_act_form_route_context(),
         },
+        status=409 if edit_conflict else 200,
     )
 
 

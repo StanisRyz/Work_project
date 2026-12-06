@@ -85,7 +85,6 @@ class DocumentViewTests(TestCase):
         self.assertEqual(preview['X-Frame-Options'], 'SAMEORIGIN')
         self.assertEqual(preview['Content-Security-Policy'], "sandbox; frame-ancestors 'self'")
         self.assertEqual(b''.join(preview.streaming_content), b'%PDF-1.4 v2')
-        preview.close()
 
     def test_version_selector_opens_and_downloads_an_earlier_version(self):
         """`?version=` switches the viewer; the menu's download link saves it."""
@@ -98,14 +97,12 @@ class DocumentViewTests(TestCase):
             reverse('documents:document_version_preview', args=[self.document.pk, self.first.pk])
         )
         self.assertEqual(b''.join(older_preview.streaming_content), b'%PDF-1.4 v1')
-        older_preview.close()
 
         download = self.client.get(
             reverse('documents:document_version_download', args=[self.document.pk, self.first.pk])
         )
         self.assertIn('attachment', download['Content-Disposition'])
         self.assertEqual(b''.join(download.streaming_content), b'%PDF-1.4 v1')
-        download.close()
 
         # An unknown version is a view that falls back, not a 404: the
         # parameter selects a display, it does not address a file.

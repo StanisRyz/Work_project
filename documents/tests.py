@@ -73,7 +73,7 @@ class DocumentAccessTests(TestCase):
             reverse('documents:document_download', args=[self.document.pk])
         )
         self.assertEqual(download.status_code, 200)
-        download.close()
+        self.assertEqual(b''.join(download.streaming_content), b'%PDF-1.4 test')
 
     def test_every_employee_reads_the_library(self):
         """Reading is open: an ordinary ОТК employee browses, opens and downloads."""
@@ -89,7 +89,7 @@ class DocumentAccessTests(TestCase):
                 self.assertEqual(self.client.get(url).status_code, 200)
         download = self.client.get(reverse('documents:document_download', args=[self.document.pk]))
         self.assertEqual(download.status_code, 200)
-        download.close()
+        self.assertEqual(b''.join(download.streaming_content), b'%PDF-1.4 test')
 
     def test_a_closed_folder_is_absent_for_other_roles(self):
         """A folder closed to «Руководство» is a 404 for ОТК — the folder, its

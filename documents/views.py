@@ -608,7 +608,11 @@ def document_detail(request, document_id):
     pending = next(
         (version for version in versions if version.approval_status == DocumentVersion.Approval.PENDING), None,
     )
-    ack_task = open_acknowledgement_task(document, user)
+    is_viewing_current = selected is not None and selected.is_current
+    ack_task = (
+        open_acknowledgement_task(document, user, version_id=selected.pk)
+        if is_viewing_current else None
+    )
     can_edit = can_edit_document(document, user)
     ack_rows = build_ack_rows(current)
 
@@ -623,7 +627,7 @@ def document_detail(request, document_id):
         'current_version': current,
         'selected_version': selected,
         'version_rows': build_version_rows(document, versions, selected),
-        'is_viewing_current': selected is not None and selected.is_current,
+        'is_viewing_current': is_viewing_current,
         'preview': describe_preview(selected),
         'preview_url': (
             reverse('documents:document_version_preview', args=[document.pk, selected.pk])
@@ -910,8 +914,14 @@ def document_acknowledge(request, document_id):
     document = _visible_document_or_404(document_id, request.user)
     if request.method != 'POST':
         return redirect(_detail_url(document))
+    version_ids = request.POST.getlist('expected_version_id')
+    raw_version_id = version_ids[0] if len(version_ids) == 1 else ''
+    expected_version_id = (
+        int(raw_version_id) if len(raw_version_id) <= 19 and raw_version_id.isascii() and raw_version_id.isdecimal()
+        else None
+    )
     try:
-        acknowledge_document(document, request.user)
+        acknowledge_document(document, request.user, expected_version_id=expected_version_id)
     except DocumentError as exc:
         messages.error(request, str(exc))
     else:

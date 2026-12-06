@@ -109,15 +109,19 @@ class ProtocolProductionTests(TestCase):
         )
         with self.assertRaises(ProtocolWorkflowError):
             # An author does not sign their own document, even as its owner.
-            approve_protocol(protocol, self.author)
+            approve_protocol(protocol, self.author, expected_revision=protocol.revision)
         # A document being signed is read-only for everyone, author included.
         self.assertFalse(can_edit_protocol(protocol, self.author))
 
         # -- approval → revision
         with self.assertRaises(ProtocolWorkflowError):
             # A return without a reason tells the author nothing.
-            return_protocol_for_revision(protocol, self.reviewer, '   ')
-        return_protocol_for_revision(protocol, self.reviewer, 'Уточните формулировку решения.')
+            return_protocol_for_revision(
+                protocol, self.reviewer, '   ', expected_revision=protocol.revision,
+            )
+        return_protocol_for_revision(
+            protocol, self.reviewer, 'Уточните формулировку решения.', expected_revision=protocol.revision,
+        )
         protocol.refresh_from_db()
         self.assertEqual((protocol.status, protocol.revision), (Protocol.Status.REVISION, 1))
         # The round is closed: the returner is RETURNED, the rest CANCELLED.
@@ -144,10 +148,10 @@ class ProtocolProductionTests(TestCase):
         )
 
         # -- approval → archive, only once the last approver has signed
-        approve_protocol(protocol, self.reviewer)
+        approve_protocol(protocol, self.reviewer, expected_revision=protocol.revision)
         protocol.refresh_from_db()
         self.assertEqual(protocol.status, Protocol.Status.APPROVAL)
-        approve_protocol(protocol, self.executor)
+        approve_protocol(protocol, self.executor, expected_revision=protocol.revision)
         protocol.refresh_from_db()
         self.assertEqual(protocol.status, Protocol.Status.ARCHIVED)
 
@@ -192,7 +196,7 @@ class ProtocolProductionTests(TestCase):
         # A queue entry, not an ordinary assignment: it carries no decision.
         self.assertIsNone(approval_tasks.get().protocol_action_id)
 
-        approve_protocol(protocol, self.executor)
+        approve_protocol(protocol, self.executor, expected_revision=protocol.revision)
         protocol.refresh_from_db()
         self.assertEqual(protocol.status, Protocol.Status.ARCHIVED)
 
@@ -224,9 +228,9 @@ class ProtocolProductionTests(TestCase):
 
     def test_the_official_document_renders_for_every_reader_as_page_and_pdf(self):
         protocol = self._build(approvers=[self.reviewer], assignees=[self.executor])
-        send_protocol_for_approval(protocol, self.author)
-        approve_protocol(protocol, self.reviewer)
-        approve_protocol(protocol, self.executor)
+        protocol = send_protocol_for_approval(protocol, self.author)
+        approve_protocol(protocol, self.reviewer, expected_revision=protocol.revision)
+        approve_protocol(protocol, self.executor, expected_revision=protocol.revision)
         protocol.refresh_from_db()
 
         print_url = reverse('protocols:print', args=[protocol.pk])
@@ -287,8 +291,8 @@ class ProtocolProductionTests(TestCase):
         person's name, never by their Django login.
         """
         protocol = self._build(approvers=[self.reviewer], assignees=[self.executor])
-        send_protocol_for_approval(protocol, self.author)
-        approve_protocol(protocol, self.reviewer)
+        protocol = send_protocol_for_approval(protocol, self.author)
+        approve_protocol(protocol, self.reviewer, expected_revision=protocol.revision)
         protocol.refresh_from_db()
 
         document = build_protocol_document(protocol)
@@ -324,7 +328,7 @@ class ProtocolProductionTests(TestCase):
         self.assertIn('protocol-print__signature-line', rows_html[executor_name])
 
         # The whole file still renders with the marker in place.
-        approve_protocol(protocol, self.executor)
+        approve_protocol(protocol, self.executor, expected_revision=protocol.revision)
         protocol.refresh_from_db()
         pdf = render_protocol_pdf(build_protocol_document(protocol))
         self.assertTrue(pdf.startswith(b'%PDF'))

@@ -17,6 +17,7 @@ sheet.
 
 from django.contrib.auth.models import User
 from django.test import TestCase
+from django.test.html import Element, parse_html
 from django.urls import reverse
 from django.utils import timezone
 
@@ -33,6 +34,8 @@ UNBROKEN = 'ЗНП' + '9' * 240
 
 # The same in a sentence, so the assertions also cover ordinary long prose.
 LONG_TEXT = 'Отклонение по всей длине партии. ' * 12 + UNBROKEN
+# Keep the nomenclature at its 240-character field limit.
+LONG_NOMENCLATURE = UNBROKEN[:240]
 
 
 class UserTextRenderingTests(TestCase):
@@ -44,7 +47,7 @@ class UserTextRenderingTests(TestCase):
         cls.act = Act.objects.create(
             number='АОК-2026-00777',
             created_by=cls.otk_user,
-            nomenclature=UNBROKEN,
+            nomenclature=LONG_NOMENCLATURE,
             act_type=Act.Type.OPERATIONAL_CONTROL,
             status=ActStatus.objects.create(code='CREATED_OTK', name='Создан ОТК'),
         )
@@ -82,9 +85,24 @@ class UserTextRenderingTests(TestCase):
         self.assertEqual(response.status_code, 200)
         page = response.content.decode()
         self.assertIn('css/text.css', page)
-        self.assertIn(f'<p class="user-text">{LONG_TEXT}</p>', page)
+
+        def elements_with_class(element, class_name):
+            for child in element.children:
+                if isinstance(child, Element):
+                    if class_name in dict(child.attributes).get('class', '').split():
+                        yield child
+                    yield from elements_with_class(child, class_name)
+
+        cards = list(elements_with_class(parse_html(page), 'act-defect-card'))
+        self.assertEqual(len(cards), 1)
+        descriptions = list(elements_with_class(cards[0], 'act-defect-card__description'))
+        self.assertEqual(len(descriptions), 1)
+        self.assertEqual(
+            [element.children for element in elements_with_class(descriptions[0], 'user-text')],
+            [[LONG_TEXT]],
+        )
         # «Данные акта» is a card, not a table, and reads the same field family.
-        self.assertIn(f'<dd class="user-text">{UNBROKEN}</dd>', page)
+        self.assertIn(f'<dd class="user-text">{LONG_NOMENCLATURE}</dd>', page)
 
     def test_long_agenda_item_wraps_inside_its_protocol_card(self):
         """A detail card: one agenda item, rendered on the protocol page."""

@@ -139,8 +139,6 @@ class WorkflowTransactionTests(RealtimeFixtureMixin, TestCase):
 class RollbackWithRealDatabaseTests(RealtimeFixtureMixin, TransactionTestCase):
     """A real rollback, not a savepoint one, must also publish nothing."""
 
-    reset_sequences = True
-
     def setUp(self):
         self.setUpRealtimeData()
 

@@ -132,6 +132,7 @@ class ControlledDocumentTests(TestCase):
     # ------------------------------------------------------- acknowledgement
 
     def test_acknowledgement_tasks_are_personal_and_closed_by_the_reader(self):
+        version_id = self.document.current_version.pk
         count = request_acknowledgement(self.document, self.admin, roles=[UserProfile.Role.OTK])
         self.assertEqual(count, 2)
         # A repeated request asks nobody twice.
@@ -155,21 +156,104 @@ class ControlledDocumentTests(TestCase):
 
         page = self.client.get(reverse('documents:document_detail', args=[self.document.pk]))
         self.assertContains(page, 'Ознакомлен')
-        self.client.post(reverse('documents:document_acknowledge', args=[self.document.pk]))
+        ack_url = reverse('documents:document_acknowledge', args=[self.document.pk])
+        self.client.force_login(self.to)
+        response = self.client.post(ack_url, {'expected_version_id': version_id}, follow=True)
+        self.assertContains(response, 'Запроса на ознакомление с этой версией для вас нет.')
+        task.refresh_from_db()
+        self.assertEqual(task.status.code, 'IN_PROGRESS')
+
+        self.client.force_login(self.otk)
+        self.client.post(ack_url, {'expected_version_id': version_id})
         task.refresh_from_db()
         self.assertEqual(task.status.code, 'COMPLETED')
         self.assertEqual(task.completed_by, self.otk)
         with self.assertRaises(DocumentError):
-            acknowledge_document(self.document, self.otk)
+            acknowledge_document(self.document, self.otk, expected_version_id=version_id)
         with self.assertRaises(DocumentError):
-            acknowledge_document(self.document, self.to)
+            acknowledge_document(self.document, self.to, expected_version_id=version_id)
+
+    def test_acknowledgement_confirms_only_the_version_shown_on_the_page(self):
+        detail_url = reverse('documents:document_detail', args=[self.document.pk])
+        ack_url = reverse('documents:document_acknowledge', args=[self.document.pk])
+        previous = self.document.current_version
+        request_acknowledgement(self.document, self.admin, roles=[UserProfile.Role.OTK])
+        tasks = Task.objects.filter(source_type=Task.SourceType.DOCUMENT_ACK, individual_assignee=self.otk)
+        old_task = tasks.get(document_version=previous)
+
+        self.client.force_login(self.otk)
+        old_page = self.client.get(detail_url)
+        self.assertContains(old_page, f'action="{ack_url}"')
+        self.assertContains(old_page, f'<input type="hidden" name="expected_version_id" value="{previous.pk}">', html=True)
+
+        current = add_document_version(
+            self.document, _pdf('v2.pdf', b'%PDF v2'), self.admin, comment='Новый раздел',
+            ack_roles=[UserProfile.Role.OTK],
+        )
+        new_task = tasks.get(document_version=current)
+        history_ids = list(self.document.history.order_by('pk').values_list('pk', flat=True))
+
+        historical_page = self.client.get(detail_url, {'version': previous.pk})
+        self.assertEqual(historical_page.context['selected_version'], previous)
+        self.assertNotContains(historical_page, f'action="{ack_url}"')
+
+        stale = self.client.post(ack_url, {'expected_version_id': previous.pk}, follow=True)
+        self.assertContains(stale, 'Версия документа изменилась. Откройте действующую версию и повторите действие.')
+        old_task.refresh_from_db()
+        new_task.refresh_from_db()
+        self.assertEqual(old_task.status.code, 'CANCELLED')
+        self.assertEqual(new_task.status.code, 'IN_PROGRESS')
+        self.assertIsNone(new_task.completed_at)
+        self.assertEqual(list(self.document.history.order_by('pk').values_list('pk', flat=True)), history_ids)
+
+        self.assertContains(stale, f'<input type="hidden" name="expected_version_id" value="{current.pk}">', html=True)
+        confirmed = self.client.post(ack_url, {'expected_version_id': current.pk}, follow=True)
+        self.assertContains(confirmed, 'Ознакомление отмечено.')
+        self.assertNotContains(confirmed, f'action="{ack_url}"')
+        new_task.refresh_from_db()
+        self.assertEqual(new_task.status.code, 'COMPLETED')
+        self.assertEqual(new_task.completed_by, self.otk)
+
+    def test_acknowledgement_rejects_missing_or_invalid_version_ids(self):
+        version_id = self.document.current_version.pk
+        request_acknowledgement(self.document, self.admin, roles=[UserProfile.Role.OTK])
+        task = Task.objects.get(source_type=Task.SourceType.DOCUMENT_ACK, individual_assignee=self.otk)
+        history_ids = list(self.document.history.order_by('pk').values_list('pk', flat=True))
+        ack_url = reverse('documents:document_acknowledge', args=[self.document.pk])
+        self.client.force_login(self.otk)
+
+        for value in (None, '', 'abc', '0', '-1', f'{version_id}.0', f'0_{version_id}', str(2**63), [0, version_id]):
+            with self.subTest(value=value):
+                response = self.client.post(ack_url, {} if value is None else {'expected_version_id': value}, follow=True)
+                self.assertContains(response, 'Версия документа изменилась. Откройте действующую версию и повторите действие.')
+        task.refresh_from_db()
+        self.assertEqual(task.status.code, 'IN_PROGRESS')
+        self.assertIsNone(task.completed_at)
+        self.assertEqual(list(self.document.history.order_by('pk').values_list('pk', flat=True)), history_ids)
+
+    def test_trashed_document_cannot_be_acknowledged_from_an_open_page(self):
+        version_id = self.document.current_version.pk
+        request_acknowledgement(self.document, self.admin, roles=[UserProfile.Role.OTK])
+        task = Task.objects.get(source_type=Task.SourceType.DOCUMENT_ACK, individual_assignee=self.otk)
+        trash_document(self.document, self.admin)
+
+        self.client.force_login(self.otk)
+        response = self.client.post(
+            reverse('documents:document_acknowledge', args=[self.document.pk]),
+            {'expected_version_id': version_id},
+        )
+        self.assertEqual(response.status_code, 404)
+        with self.assertRaises(DocumentError):
+            acknowledge_document(self.document, self.otk, expected_version_id=version_id)
+        task.refresh_from_db()
+        self.assertEqual(task.status.code, 'CANCELLED')
 
     def test_upload_with_ack_and_a_new_version_withdraws_unread_ones(self):
         document = upload_document(self.folder, _pdf('Второй.pdf'), self.admin,
                                    ack_roles=[UserProfile.Role.OTK], ack_department_ids=[])
         open_ack = Task.objects.filter(document_version__document=document, source_type='DOCUMENT_ACK')
         self.assertEqual(open_ack.count(), 2)
-        acknowledge_document(document, self.otk)
+        acknowledge_document(document, self.otk, expected_version_id=document.current_version.pk)
         add_document_version(document, _pdf('Второй-2.pdf', b'%PDF v2'), self.admin, comment='Раздел 2')
         states = dict(open_ack.values_list('individual_assignee__username', 'status__code'))
         # What was read stays read; what was not is withdrawn — nobody
