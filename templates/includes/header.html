@@ -1,14 +1,16 @@
 {% load static people %}
 <header class="topbar">
-    <a class="topbar__brand" href="{% url 'dashboard:home' %}" aria-label="Экосистема качества, главная">
-        <img class="topbar__logo" src="{% static 'images/quality-ecosystem-logo.png' %}" alt="">
-        <span>Экосистема качества</span>
-    </a>
-    <span class="topbar__separator" aria-hidden="true"></span>
-    <button class="sidebar-toggle" type="button" aria-label="Открыть меню" aria-expanded="false" data-sidebar-toggle>
-        <svg class="topbar__menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h3M11 5h9M4 12h3M11 12h9M4 19h3M11 19h9"/></svg>
-    </button>
-    {% if header_title %}<span class="topbar__page-title">{{ header_title }}</span>{% endif %}
+    <div class="topbar__start">
+        <a class="topbar__brand" href="{% url 'dashboard:home' %}" aria-label="Экосистема качества, главная">
+            <img class="topbar__logo" src="{% static 'images/quality-ecosystem-logo.png' %}" alt="">
+            <span>Экосистема качества</span>
+        </a>
+        <span class="topbar__separator" aria-hidden="true"></span>
+        {% if user.is_authenticated %}<button class="sidebar-toggle" type="button" aria-label="Открыть меню" aria-expanded="false" aria-controls="app-navigation" aria-haspopup="dialog" data-sidebar-toggle>
+            <svg class="topbar__menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h3M11 5h9M4 12h3M11 12h9M4 19h3M11 19h9"/></svg>
+        </button>{% endif %}
+        {% if header_title %}<span class="topbar__page-title" title="{{ header_title }}">{{ header_title }}</span>{% endif %}
+    </div>
     <div class="topbar__actions">
         {% if user.is_authenticated %}
         {% comment %}

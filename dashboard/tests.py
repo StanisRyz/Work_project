@@ -81,6 +81,26 @@ class DashboardPageTests(TestCase):
             self.assertIn(f'href="{reverse(route)}"', tiles)
             self.assertIn(label, tiles)
 
+    def test_drawer_uses_the_same_permissions_on_home_and_work_pages(self):
+        self.client.force_login(_create_user('otk_navigation', UserProfile.Role.OTK))
+
+        for route, current, aria_current in (
+            ('dashboard:home', 'dashboard:home', 'page'),
+            ('acts:list', 'acts:list', 'location'),
+            ('calculator:page', 'calculator:page', 'location'),
+        ):
+            with self.subTest(route=route):
+                response = self.client.get(reverse(route))
+                self.assertContains(response, 'id="app-navigation"', count=1)
+                drawer = response.content.decode().split('data-app-navigation>', 1)[1].split('</dialog>', 1)[0]
+                self.assertIn(f'href="{reverse(current)}" aria-current="{aria_current}"', drawer)
+                self.assertIn(f'href="{reverse("documents:browse")}"', drawer)
+                self.assertNotIn(f'href="{reverse("boards:list")}"', drawer)
+                self.assertNotIn(f'href="{reverse("boards:requests")}"', drawer)
+
+        self.client.logout()
+        self.assertNotContains(self.client.get(reverse('accounts:login')), 'data-app-navigation')
+
 
 
 class DashboardTaskBlockTests(TestCase):

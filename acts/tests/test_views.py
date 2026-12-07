@@ -152,7 +152,7 @@ class ActViewTests(TestCase):
         self.assertContains(response, 'data-defect-code="SIZE_NONCONFORMITY"', html=False)
         for group in ('Партия', 'Контроль', 'Результат контроля'):
             self.assertContains(response, f'>{group}</legend>', html=False)
-        self.assertContains(response, 'Добавить ещё дефект')
+        self.assertContains(response, 'Добавить дефект')
 
     def test_create_form_hides_defect_fields_until_workshop_chosen(self):
         self.client.force_login(self.otk_user)
@@ -695,6 +695,30 @@ class ActViewTests(TestCase):
             act.refresh_from_db()
             self.assertEqual(act.status.code, 'TO_ANALYSIS')
             self.assertEqual(self.client.get(reverse('acts:detail', args=[act.pk])).status_code, 200)
+
+    def test_empty_legacy_act_shows_common_decision_to_the_user_who_can_submit_it(self):
+        act = self._create_act(self.status_ko)
+        detail_url = reverse('acts:detail', args=[act.pk])
+        decision_url = reverse('acts:ko_decision', args=[act.pk])
+        data = {'ko_decision': Act.KoDecision.ALLOW_NO_REWORK, 'ko_comment': 'Общее решение'}
+        workshop_ko = self._create_user('workshop_ko_empty', UserProfile.Role.KO_MP)
+
+        self.client.force_login(workshop_ko)
+        self.assertNotContains(self.client.get(detail_url), 'name="ko_decision"')
+        self.assertEqual(self.client.post(decision_url, data).status_code, 404)
+        act.refresh_from_db()
+        self.assertEqual(act.status, self.status_ko)
+
+        self.client.force_login(self.manager_user)
+        page = self.client.get(detail_url)
+        self.assertContains(page, 'Общее решение по акту')
+        self.assertContains(page, 'name="ko_comment"')
+        self.assertEqual(self.client.post(decision_url, data).status_code, 302)
+        act.refresh_from_db()
+        self.assertEqual(act.status, self.status_to)
+        self.assertEqual(act.ko_decision, data['ko_decision'])
+        self.assertEqual(act.ko_comment, data['ko_comment'])
+        self.assertFalse(act.defects.exists())
 
     def test_ko_decision_form_has_required_choices_in_order(self):
         act = self._create_act(self.status_ko)
@@ -1273,33 +1297,31 @@ class ActViewTests(TestCase):
         self.assertContains(response, 'Текущий этап')
         self.assertContains(response, 'Ожидает')
 
-    def test_non_admin_navigation_only_shows_acts_and_tasks(self):
+    def test_non_admin_navigation_shows_home_and_quality_sections(self):
         for user in (self.otk_user, self.ko_user, self.to_user, self.manager_user, self.no_profile_user):
             with self.subTest(user=user.username):
                 self.client.force_login(user)
 
                 response = self.client.get(reverse('acts:list'))
 
-                self.assertContains(response, '>Акты</a>', html=False)
-                self.assertContains(response, '>Задачи</a>', html=False)
-                self.assertNotContains(response, '>Главная</a>', html=False)
-                self.assertNotContains(response, '>Справочники</a>', html=False)
-                self.assertNotContains(response, '>Пользователи и роли</a>', html=False)
+                self.assertTemplateUsed(response, 'includes/app_navigation.html')
+                drawer = response.content.decode().split('data-app-navigation>', 1)[1].split('</dialog>', 1)[0]
+                for route in ('dashboard:home', 'acts:list', 'tasks:list'):
+                    self.assertIn(f'href="{reverse(route)}"', drawer)
+                self.assertNotIn('Справочники', drawer)
+                self.assertNotIn('Пользователи и роли', drawer)
 
     def test_admin_navigation_shows_the_same_sections_as_everyone_else(self):
-        # «Главная», «Справочники» and «Пользователи и роли» went with the
-        # dashboard application; the sidebar an administrator sees is the same
-        # one everybody else sees. The check that they are gone stays.
         self.client.force_login(self.admin_user)
 
         response = self.client.get(reverse('acts:list'))
 
-        self.assertContains(response, '>Акты</a>', html=False)
-        self.assertContains(response, '>Задачи</a>', html=False)
-        self.assertContains(response, '>Протоколы</a>', html=False)
-        self.assertNotContains(response, '>Главная</a>', html=False)
-        self.assertNotContains(response, '>Справочники</a>', html=False)
-        self.assertNotContains(response, '>Пользователи и роли</a>', html=False)
+        self.assertTemplateUsed(response, 'includes/app_navigation.html')
+        drawer = response.content.decode().split('data-app-navigation>', 1)[1].split('</dialog>', 1)[0]
+        for route in ('dashboard:home', 'acts:list', 'tasks:list', 'protocols:list'):
+            self.assertIn(f'href="{reverse(route)}"', drawer)
+        self.assertNotIn('Справочники', drawer)
+        self.assertNotIn('Пользователи и роли', drawer)
 
     def test_readonly_to_analysis_compacts_columns_and_lists_multiple_assignees(self):
         act = self._create_act(self.status_otk_review)

@@ -1,0 +1,15 @@
+<div class="sidebar__group" data-nav-group>
+    <button class="sidebar__category{% if active_page in active_pages.split %} sidebar__category--active{% endif %}"
+            type="button" aria-expanded="false" aria-controls="{{ submenu_id }}" data-nav-category>
+        <span>{{ group }}</span>
+        {% if group == 'Качество' and my_counts.quality %}<span class="nav-count" title="Ждут вас: акты, задачи и согласования">{{ my_counts.quality }}</span>{% endif %}
+        <svg class="ui-icon sidebar__chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/></svg>
+    </button>
+    <div class="sidebar__submenu" id="{{ submenu_id }}" data-nav-submenu hidden>
+        {% for section in quick_access_sections %}
+            {% if section.group == group %}
+                <a class="sidebar__link{% if active_page == section.active_page %} sidebar__link--active{% endif %}" href="{{ section.url }}"{% if active_page == section.active_page %} aria-current="location"{% endif %}>{% if group == 'Калькуляторы' %}{{ section.description }}{% else %}{{ section.label }}{% endif %}{% include 'includes/navigation_count.html' %}</a>
+            {% endif %}
+        {% endfor %}
+    </div>
+</div>

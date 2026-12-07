@@ -25,6 +25,16 @@
     --color-border: #dfe3e8;
     --color-border-strong: #c5ccd5;
 
+    /* The shared desktop header and menu use the landing page's palette. */
+    --color-navigation-bg: #f2f0ec;
+    --color-navigation-text: #201d19;
+    --color-navigation-muted: #655f55;
+    --color-navigation-border: #e4dfd7;
+    --color-navigation-hover: #edeae5;
+    --color-navigation-divider: #b6afa4;
+    --color-navigation-home: #c34018;
+    --color-navigation-backdrop: rgb(38 35 29 / 36%);
+
     /* Meaning. Each is a text colour, a tint and a border, so a badge, a
        message and a banner of the same meaning read alike. */
     --color-success: #1f7a4d;

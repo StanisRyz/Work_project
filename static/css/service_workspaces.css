@@ -86,24 +86,28 @@
 .service-auth .auth-form label { gap: 4px; font-size: var(--font-size-sm); }
 .service-auth .auth-form input { min-width: 0; background: var(--color-surface-muted); }
 
-/* No geometry changes to the shared header. Only the panels in these screens
-   adopt the workspace palette; the same buttons and handlers remain in use. */
-.app-main:has(.service-auth--login) .topbar .sidebar-toggle { display: none; }
+@media (max-width: 950px) {
+    .app-main:has(.service-workspace) :is(.notification-menu__popup, .profile-menu__popup, [data-password-modal]) {
+        border-color: #e1d9cd;
+        border-radius: 14px;
+        background: #fffdfa;
+        overflow-wrap: anywhere;
+    }
 
-.app-main:has(.service-workspace) :is(.notification-menu__popup, .profile-menu__popup, [data-password-modal]),
+    .app-main:has(.service-workspace) .profile-menu[open] summary {
+        border-radius: var(--radius);
+        background: #faedde;
+    }
+
+    .app-main:has(.service-workspace) .notification-menu__item--unread { background: #faedde; }
+}
+
 body:has(.service-workspace) [data-confirm-modal] {
     border-color: #e1d9cd;
     border-radius: 14px;
     background: #fffdfa;
     overflow-wrap: anywhere;
 }
-
-.app-main:has(.service-workspace) .profile-menu[open] summary {
-    border-radius: var(--radius);
-    background: #faedde;
-}
-
-.app-main:has(.service-workspace) .notification-menu__item--unread { background: #faedde; }
 
 .service-workspace dialog.app-modal {
     border-radius: 14px;

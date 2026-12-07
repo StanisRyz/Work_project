@@ -10,7 +10,6 @@ from django.utils import timezone
 from ecosystem.templatetags.registry import plural_ru
 
 from .search import MIN_LENGTH, quick_search
-from .sections import get_quick_access_sections
 from .selectors import NO_SCRIPT_LIMIT, get_my_active_tasks
 
 
@@ -43,7 +42,6 @@ def dashboard_home(request):
     return render(request, 'dashboard/home.html', {
         'active_page': 'dashboard',
         'header_title': 'Главная',
-        'quick_access_sections': get_quick_access_sections(request.user),
         'task_groups': groups,
         'period': period,
         'task_total': total,

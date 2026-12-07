@@ -1,0 +1,18 @@
+{% load static %}
+<dialog class="app-navigation" id="app-navigation" aria-label="Основная навигация" data-app-navigation>
+    <header>
+        <b><img class="app-navigation__logo" src="{% static 'images/quality-ecosystem-logo.png' %}" alt="">Экосистема качества</b>
+        <form method="dialog"><button aria-label="Закрыть меню" autofocus>×</button></form>
+    </header>
+    <nav aria-label="Разделы приложения">
+        <a href="{% url 'dashboard:home' %}"{% if active_page == 'dashboard' %} aria-current="page"{% endif %}><svg class="app-navigation__home-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 9-8 9 8v10h-7v-7h-4v7H3z"/></svg>Главная</a>
+        {% for section in quick_access_sections %}
+            {% ifchanged section.group %}<h2>{{ section.group }}</h2>{% endifchanged %}
+            <a href="{{ section.url }}"{% if active_page == section.active_page %} aria-current="location"{% endif %}>{% include 'includes/navigation_icon.html' %}{{ section.label }}{% include 'includes/navigation_count.html' %}</a>
+        {% endfor %}
+    </nav>
+    <footer>
+        <div><b>{{ user.get_full_name|default:user.username }}</b><small>{{ user.userprofile.role_label }}{% if user.userprofile.department %} · {{ user.userprofile.department.name }}{% endif %}</small></div>
+        <form method="post" action="{% url 'accounts:logout' %}" data-logout-form data-draft-owner="{{ user.pk }}">{% csrf_token %}<button type="submit">Выйти</button></form>
+    </footer>
+</dialog>

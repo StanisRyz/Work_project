@@ -40,8 +40,6 @@ from ecosystem.attachments import (  # noqa: F401
 
 
 NUMBER_PATTERN = re.compile(r'^[0-9/-]+$')
-PRODUCT_FIELD_PATTERN = re.compile(r'^[А-Яа-яЁё0-9.-]+$')
-PRODUCT_FIELD_ERROR = 'Допустимы только русские буквы, цифры, точки и тире.'
 D11_OPERATION_CODES = ('OPERATIONAL_CONTROL', 'FINAL_CONTROL')
 
 
@@ -86,10 +84,6 @@ class ActCreateForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         for field_name in ('customer', 'order_number', 'nomenclature', 'kd_designation'):
             self.fields[field_name].required = True
-        for field_name in ('order_number',):
-            self.fields[field_name].widget.attrs['pattern'] = r'[0-9/-]+'
-
-        self.fields['kd_designation'].widget.attrs['pattern'] = r'^[А-Яа-яЁё0-9.-]+$'
 
         # Editing an existing act: show the suffix of its current number. A
         # legacy number in another shape has no suffix to show, so the field
@@ -128,24 +122,6 @@ class ActCreateForm(forms.ModelForm):
             act.save()
             self.save_m2m()
         return act
-
-    def _clean_number_field(self, field_name):
-        value = self.cleaned_data.get(field_name, '').strip()
-        if value and not NUMBER_PATTERN.match(value):
-            raise ValidationError('Допустимы только цифры, дефис и слэш.')
-        return value
-
-    def clean_order_number(self):
-        return self._clean_number_field('order_number')
-
-    def _clean_product_field(self, field_name):
-        value = self.cleaned_data.get(field_name, '').strip()
-        if value and not PRODUCT_FIELD_PATTERN.match(value):
-            raise ValidationError(PRODUCT_FIELD_ERROR)
-        return value
-
-    def clean_kd_designation(self):
-        return self._clean_product_field('kd_designation')
 
 
 class DefectTypeSelect(forms.Select):

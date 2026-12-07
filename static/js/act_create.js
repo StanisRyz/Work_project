@@ -27,16 +27,20 @@ const initialiseActDefectFormset = (root) => {
             return select?.value ? select.selectedOptions[0]?.textContent.trim() || '' : '';
         };
         const znp = block.querySelector('input[name$="-znp_number"]')?.value.trim();
-        return [znp ? `ЗНП ${znp}` : '', selectedLabel('defect_type'), selectedLabel('workshop')]
-            .filter(Boolean).join(' · ') || 'Выберите цех/поставщика';
+        const workshop = selectedLabel('workshop');
+        return {
+            type: selectedLabel('defect_type') || 'Вид дефекта не указан',
+            meta: [workshop, znp ? `ЗНП ${znp}` : ''].filter(Boolean).join(' · ') || 'Выберите цех/поставщика',
+        };
     };
 
     const updateEntry = (block) => {
         const entry = entries.get(block);
         if (!entry) return;
-        const summary = summaryFor(block);
-        entry.copy.textContent = summary;
-        entry.copy.title = summary;
+        const { type, meta } = summaryFor(block);
+        entry.copy.textContent = type;
+        entry.copy.title = type;
+        entry.meta.textContent = meta;
         entry.error.hidden = !block.querySelector('.errorlist, .field--invalid');
     };
 
@@ -46,7 +50,7 @@ const initialiseActDefectFormset = (root) => {
         for (const [item, { button }] of entries) {
             const selected = item === block;
             item.toggleAttribute('data-defect-active', selected);
-            button.setAttribute('aria-pressed', String(selected));
+            button.setAttribute('aria-current', String(selected));
             button.tabIndex = selected ? 0 : -1;
         }
     };
@@ -69,23 +73,26 @@ const initialiseActDefectFormset = (root) => {
                 block.setAttribute('aria-labelledby', title.id);
                 const button = document.createElement('button');
                 button.type = 'button';
-                button.className = 'act-defect-nav__option';
+                button.className = 'act-case-tile';
                 button.setAttribute('aria-controls', block.id);
-                const label = document.createElement('strong');
+                const indexLabel = document.createElement('span');
+                indexLabel.className = 'act-case-index';
                 const copy = document.createElement('span');
-                copy.className = 'act-defect-nav__summary';
+                copy.className = 'act-case-copy';
+                const meta = document.createElement('span');
+                meta.className = 'act-case-meta';
                 const error = document.createElement('span');
-                error.className = 'act-defect-nav__error';
+                error.className = 'act-case-status act-case-status--error';
                 error.textContent = 'Проверьте поля';
-                button.append(label, copy, error);
+                button.append(indexLabel, copy, meta, error);
                 button.addEventListener('click', () => selectBlock(block));
-                entries.set(block, { button, label, copy, error });
+                entries.set(block, { button, indexLabel, copy, meta, error });
             }
             const entry = entries.get(block);
             if (navList.children[index] !== entry.button) {
                 navList.insertBefore(entry.button, navList.children[index] || null);
             }
-            entry.label.textContent = `Дефект ${index + 1}`;
+            entry.indexLabel.textContent = String(index + 1).padStart(2, '0');
             updateEntry(block);
         });
         selectBlock(blocks.includes(activeBlock) ? activeBlock : blocks[0]);
@@ -135,9 +142,7 @@ const initialiseActDefectFormset = (root) => {
         let message = '';
         if (showRequired && field.required && !value) {
             message = 'Заполните поле.';
-        } else if (value && field.name.endsWith('kd_designation') && !/^[А-Яа-яЁё0-9.-]+$/.test(value)) {
-            message = 'Допустимы только русские буквы, цифры, точки и тире.';
-        } else if (value && ['order_number', 'znp_number', 'party_number'].some((name) => field.name.endsWith(name)) && !/^[0-9/-]+$/.test(value)) {
+        } else if (value && ['znp_number', 'party_number'].some((name) => field.name.endsWith(name)) && !/^[0-9/-]+$/.test(value)) {
             message = 'Допустимы только цифры, дефис и слэш.';
         } else if (value && field.type === 'number' && (!/^\d+$/.test(value) || Number(value) < 0)) {
             message = 'Введите целое неотрицательное число.';
@@ -381,7 +386,10 @@ const initialiseActDefectFormset = (root) => {
         if (event.isTrusted && hasSelector) {
             const added = listedBlocks().at(-1);
             selectBlock(added);
-            entries.get(added)?.button.focus();
+            const firstField = [...added.querySelectorAll('input:not([type="hidden"]), select, textarea')].find(
+                field => !field.disabled && !field.closest('[hidden]') && field.getAttribute('aria-readonly') !== 'true',
+            );
+            (firstField || entries.get(added)?.button)?.focus();
         }
         rememberStructuralEdit(event);
     });
