@@ -72,6 +72,45 @@ class ActCreationTests(TestCase):
         self.assertEqual(second.number, first.number)
         self.assertNotEqual(first.pk, second.pk)
 
+    def test_create_and_edit_accept_free_text_in_the_act_details(self):
+        details = {
+            'customer': 'ООО «R&D» / North (2)',
+            'order_number': 'PO/24-7 (№ 5) & Co.',
+            'nomenclature': '<Pump_№42> / Насос [A|B]',
+            'kd_designation': 'KD / КД-3 (Rev. B) + 2%',
+        }
+        suffix = 'Я/ A!'
+        year = timezone.localdate().year
+        payload = self._payload(suffix, details['order_number']) | details
+        response = self.client.post(reverse('acts:create'), payload)
+
+        self.assertEqual(response.status_code, 302)
+        act = Act.objects.get()
+        self.assertEqual(act.number, f'АОК-{year}-{suffix}')
+        detail_url = reverse('acts:detail', args=[act.pk])
+        self.assertRedirects(response, detail_url)
+        self.assertContains(self.client.get(detail_url), '&lt;Pump_№42&gt; / Насос [A|B]')
+
+        edit_url = reverse('acts:edit', args=[act.pk])
+        edit_page = self.client.get(edit_url)
+        form = edit_page.context['form']
+        for field in ('number_suffix', *details):
+            self.assertEqual(form[field].value(), payload[field])
+            self.assertNotIn('pattern', form.fields[field].widget.attrs)
+
+        edit_payload = payload | {
+            'source_version': edit_page.context['source_version'],
+            'defects-INITIAL_FORMS': '1',
+            'defects-0-id': act.defects.get().pk,
+        }
+        response = self.client.post(edit_url, edit_payload)
+
+        self.assertRedirects(response, f'{detail_url}?tab=work')
+        act.refresh_from_db()
+        self.assertEqual(act.number, f'АОК-{year}-{suffix}')
+        for field, value in details.items():
+            self.assertEqual(getattr(act, field), value)
+
     def test_a_pir_act_is_created_without_the_mp_only_fields(self):
         response = self.client.post(
             reverse('acts:create'),

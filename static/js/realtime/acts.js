@@ -105,6 +105,9 @@
         }
         dirty = true;
     };
+    // The accessible choice buttons update the native select through script
+    // on a real Arrow/Home/End gesture, so its change event is untrusted.
+    workElement?.addEventListener('quality:act-decision-changed', () => markDirty());
     ['input', 'change'].forEach((type) =>
         document.addEventListener(type, (event) => {
             const target = event.target;

@@ -1,28 +1,13 @@
 /* Loaded by the dashboard only. Shared controls inherit the local palette. */
 :root {
-    --color-bg: #f2f0ec;
-    --color-text: #201d19;
-    --color-muted: #655f55;
-    --color-border: #e4dfd7;
-    --color-hover: #edeae5;
+    --color-bg: var(--color-navigation-bg);
+    --color-text: var(--color-navigation-text);
+    --color-muted: var(--color-navigation-muted);
+    --color-border: var(--color-navigation-border);
+    --color-hover: var(--color-navigation-hover);
 }
-.dashboard-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
-.topbar { min-height: 56px; background: var(--color-bg); gap: 10px; }
-.sidebar-toggle { order: -1; width: 28px; }
-.topbar__brand { font-size: 15px; }
-.topbar__logo, .home-mark { width: 38px; height: 28px; object-fit: contain; flex: none; }
-.topbar__separator { width: auto; height: auto; margin: 0; background: none; }
-.topbar__separator::after { content: '/'; color: #b6afa4; }
-.topbar__page-title { margin: 0; font-size: 15px; font-weight: 400; }
-.topbar__actions { gap: 5px; }
-.topbar-search { position: absolute; left: 50%; transform: translateX(-50%); display: flex; }
-.topbar .topbar-search input, .topbar .topbar-search input:focus {
-    width: min(440px, 32vw); height: 36px; border-radius: 10px; background: white; font-size: 14px;
-}
-.profile-menu__identity, .profile-menu__chevron { display: none; }
-.profile-menu__avatar { background: var(--color-text); color: white; }
 .content.page-container { width: min(1280px, calc(100% - 48px)); margin: 0 auto; padding: 52px 0 16px; gap: 28px; }
-.dashboard-intro time, #dashboard-menu h2 {
+.dashboard-intro time {
     color: var(--color-muted); font: 11px/1.4 monospace; letter-spacing: .08em; text-transform: uppercase;
 }
 .dashboard-intro time { display: block; }
@@ -53,7 +38,7 @@
     display: grid; grid-template-columns: 20px minmax(0, 1fr) fit-content(30%) 90px;
     align-items: center; gap: 16px; min-height: 52px; padding: 7px 12px; border-radius: 8px;
 }
-.dashboard-task a:hover, #dashboard-menu nav a:hover { background: var(--color-bg); }
+.dashboard-task a:hover { background: var(--color-bg); }
 .task-indicator { width: 20px; height: 20px; border: 1.5px solid #d6d0c5; border-radius: 50%; }
 .task-title { font-size: 15px; line-height: 1.4; }
 .task-source { padding: 2px 8px; border-radius: 6px; border: 1px solid var(--color-border); background: var(--color-bg); color: var(--color-muted); font-size: 13px; }
@@ -61,35 +46,14 @@
 .dashboard-sections { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
 .dashboard-card { display: grid; align-content: space-between; gap: 12px; min-height: 98px; padding: 14px; border: 1px solid var(--color-border); border-radius: 14px; background: var(--color-bg); font-size: 14px; }
 .dashboard-card:hover { background: #e9e5df; border-color: #bdb5a9; }
-.dashboard-icon { display: inline-grid; width: 36px; height: 36px; place-items: center; border: 1px solid var(--color-border); border-radius: 10px; background: white; color: var(--color-muted); }
-.dashboard-icon svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.dashboard-card .section-icon { width: 36px; height: 36px; border: 1px solid var(--color-border); }
 .dashboard-panel__empty { margin: 0; color: var(--color-muted); }
-#dashboard-menu {
-    position: fixed; inset: 10px auto 10px 10px; margin: 0; width: min(316px, calc(100% - 20px));
-    height: calc(100dvh - 20px); max-height: none; padding: 12px;
-    border: 1px solid var(--color-border); border-radius: 19px; box-shadow: var(--shadow-overlay); color: var(--color-text);
-}
-#dashboard-menu[open] { display: flex; flex-direction: column; }
-#dashboard-menu::backdrop { background: rgb(38 35 29 / 36%); }
-#dashboard-menu header, #dashboard-menu footer, #dashboard-menu header b { display: flex; align-items: center; gap: 10px; }
-#dashboard-menu header, #dashboard-menu footer { justify-content: space-between; padding: 4px 8px 14px; font-size: 15px; }
-#dashboard-menu button { border: 0; border-radius: 8px; background: transparent; color: var(--color-muted); cursor: pointer; padding: 5px 8px; }
-#dashboard-menu header button { font-size: 24px; line-height: 1; }
-#dashboard-menu nav { overflow-y: auto; flex: 1; }
-#dashboard-menu nav a { display: flex; align-items: center; gap: 12px; min-height: 39px; padding: 6px 10px; border-radius: 8px; font-size: 15px; }
-#dashboard-menu .home-current svg { width: 20px; height: 20px; fill: none; stroke: #c34018; stroke-width: 1.6; }
-#dashboard-menu .home-current { background: var(--color-hover); font-weight: 600; }
-#dashboard-menu h2 { margin: 18px 10px 6px; }
-#dashboard-menu .dashboard-icon { width: 20px; height: 20px; border: none; }
-#dashboard-menu footer { padding: 12px 8px 0; border-top: 1px solid var(--color-border); }
-#dashboard-menu footer small { display: block; color: var(--color-muted); }
-body:has(#dashboard-menu[open]) { overflow: hidden; }
 /* Keep all five rows of section links within shorter desktop windows. */
 @media (min-width: 821px) and (max-height: 840px) {
     .dashboard-side .dashboard-panel { padding: 16px; }
     .dashboard-sections { margin-top: 10px; gap: 6px; }
     .dashboard-card { min-height: 76px; padding: 9px 12px; gap: 4px; }
-    .dashboard-card .dashboard-icon { width: 28px; height: 28px; }
+    .dashboard-card .section-icon { width: 28px; height: 28px; }
 }
 
 @media (min-width: 821px) and (max-height: 720px) {
@@ -110,12 +74,6 @@ body:has(#dashboard-menu[open]) { overflow: hidden; }
 }
 @media (max-width: 600px) {
     .content.page-container { width: calc(100% - 28px); gap: 20px; }
-    .topbar { flex-wrap: wrap; gap: 4px; padding: 6px 12px; }
-    .topbar-search { position: relative; left: auto; transform: none; margin: 0; flex: 1; min-width: 0; }
-    .topbar__actions { flex: 1; min-width: 0; }
-    .topbar .topbar-search input, .topbar .topbar-search input:focus { width: 100%; min-width: 0; }
-    .profile-menu { margin-left: 0; }
-    .profile-menu summary { padding: 0; }
     .dashboard-task a { grid-template-columns: 20px minmax(0, 1fr) auto; gap: 6px 10px; }
     .dashboard-task .task-title { grid-column: 2 / -1; white-space: normal; overflow-wrap: anywhere; }
     .task-source { grid-column: 2; justify-self: start; max-width: 100%; }

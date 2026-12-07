@@ -33,10 +33,25 @@ here: they stand in the side panel (`live_summary.html`), on every tab.
         нет ни партии, ни типа МП, и прочерк на их месте читался бы как
         недостающие данные.
         {% endcomment %}
-        {% if not defect_decision_rows %}<p class="placeholder-text">Дефекты не добавлены.</p>{% endif %}
+        {% if not defect_decision_rows %}
+            <p class="placeholder-text">Дефекты не добавлены.</p>
+            {% if available_actions.ko_decision %}
+                {{ ko_decision_form.non_field_errors }}
+                <div class="act-defect-card__decision">
+                    <label class="act-defect-card__field">
+                        <span class="act-defect-card__label">Общее решение по акту</span>
+                        {{ ko_decision_form.ko_decision }}{{ ko_decision_form.ko_decision.errors }}
+                    </label>
+                    <label class="act-defect-card__field">
+                        <span class="act-defect-card__label">{{ decision_comment_label }}</span>
+                        {{ ko_decision_form.ko_comment }}{{ ko_decision_form.ko_comment.errors }}
+                    </label>
+                </div>
+            {% endif %}
+        {% endif %}
         <div class="act-defect-cards">
         {% for row in defect_decision_rows %}
-            <details class="act-defect-card"{% if row.ko_form %} open{% endif %} data-defect-card>
+            <details class="act-defect-card"{% if row.ko_form %} open{% endif %} data-defect-card data-defect-key="{{ row.defect.pk }}">
                 <summary class="act-defect-card__header">
                     <svg class="ui-icon act-defect-card__chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/></svg>
                     <span class="act-defect-card__number">Дефект {{ forloop.counter }}</span>
@@ -85,7 +100,7 @@ here: they stand in the side panel (`live_summary.html`), on every tab.
                     {% endcomment %}
                     {% if row.ko_form %}
                         <div class="act-defect-card__decision">
-                            {{ row.ko_form.id }}
+                            {{ row.ko_form.id }}{{ row.ko_form.id.errors }}
                             <label class="act-defect-card__field">
                                 <span class="act-defect-card__label">{{ decision_label }}</span>
                                 {{ row.ko_form.ko_decision }}{{ row.ko_form.ko_decision.errors }}
@@ -288,7 +303,7 @@ here: they stand in the side panel (`live_summary.html`), on every tab.
     </article>
 
     {% comment %}
-    The КО decision fields live in the defects table above and are attached to
+    The КО decision fields live in the section above and are attached to
     this form by their `form` attribute, so it carries no visible controls of
     its own and stays outside the button row.
     {% endcomment %}
@@ -358,7 +373,7 @@ here: they stand in the side panel (`live_summary.html`), on every tab.
                 data-confirm
                 data-confirm-form="ko-decision-form"
                 data-confirm-title="Передать акт на анализ"
-                data-confirm-text="Решения по всем дефектам будут сохранены, акт перейдёт на анализ."
+                data-confirm-text="{% if defect_decision_rows %}Решения по всем дефектам будут сохранены, акт перейдёт на анализ.{% else %}Общее решение по акту будет сохранено, акт перейдёт на анализ.{% endif %}"
                 data-confirm-label="Передать на анализ">Передать на анализ</button>{% endif %}{% endif %}
             {% if available_actions.send_to_ko %}<button class="link-button" type="button" data-workflow-submit
                 data-confirm

@@ -1,0 +1,7 @@
+{% if section.code == 'tasks' and my_counts.tasks %}
+    <span class="nav-count{% if my_counts.tasks_overdue %} nav-count--alert{% endif %}" title="Мои задачи в работе{% if my_counts.tasks_overdue %}, просрочено: {{ my_counts.tasks_overdue }}{% endif %}">{{ my_counts.tasks }}</span>
+{% elif section.code == 'acts' and my_counts.acts %}
+    <span class="nav-count" title="Акты в вашей очереди">{{ my_counts.acts }}</span>
+{% elif section.code == 'protocols' and my_counts.approvals %}
+    <span class="nav-count" title="Ждут вашего согласования">{{ my_counts.approvals }}</span>
+{% endif %}

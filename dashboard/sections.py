@@ -1,6 +1,7 @@
 """Dashboard destinations in menu order, each using its owning section’s read permission."""
 
 from django.urls import reverse
+from django.utils.functional import SimpleLazyObject
 
 from boards.permissions import can_use_boards, can_use_requests
 from disposal.permissions import can_view_disposal
@@ -12,7 +13,7 @@ def _always(user):
     return bool(getattr(user, 'is_authenticated', False))
 
 
-# `icon` names a `<symbol>` in the sprite at the top of `dashboard/home.html`.
+# `icon` names a `<symbol>` in `includes/navigation_icons.html`.
 # It is not a permission, and it is read nowhere but the template.
 QUICK_ACCESS_SECTIONS = (
     {
@@ -62,6 +63,7 @@ QUICK_ACCESS_SECTIONS = (
     },
     {
         'code': 'winding',
+        'active_page': 'calculator',
         'group': 'Калькуляторы',
         'label': 'Время навивки',
         'description': 'Калькулятор времени навивки',
@@ -71,6 +73,7 @@ QUICK_ACCESS_SECTIONS = (
     },
     {
         'code': 'cutting',
+        'active_page': 'plate_cutting',
         'group': 'Калькуляторы',
         'label': 'Рубка пластин',
         'description': 'Калькулятор рубки пластин',
@@ -115,6 +118,7 @@ def get_quick_access_sections(user):
     return [
         {
             'code': section['code'],
+            'active_page': section.get('active_page', section['code']),
             'label': section['label'],
             'description': section['description'],
             'icon': section['icon'],
@@ -124,3 +128,8 @@ def get_quick_access_sections(user):
         for section in QUICK_ACCESS_SECTIONS
         if section['is_visible'](user)
     ]
+
+
+def navigation_sections_context(request):
+    """Share the home tiles' destinations with the menus without querying for fragments."""
+    return {'quick_access_sections': SimpleLazyObject(lambda: get_quick_access_sections(request.user))}

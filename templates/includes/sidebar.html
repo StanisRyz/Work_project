@@ -1,107 +1,15 @@
-{% comment %}
-Two-level navigation: the first level is a row of category buttons inside the
-full-width panel under the topbar, each opening its own vertical submenu on
-click. The buttons are toggles, never links — only the leaf items navigate.
-All open/close state lives in `static/js/app.js`.
-
-The small counts are «what is waiting for me» (`dashboard/summary.py`): my
-acts queue, my open tasks and the protocols awaiting my approval, each the
-owning module's own queryset.
-{% endcomment %}
-<aside class="sidebar" aria-label="Основная навигация">
-    <div class="sidebar__top">
-    <a class="sidebar__brand" href="{% url 'dashboard:home' %}">
-        <span class="sidebar__mark">К</span>
-        <span>Экосистема качества</span>
-    </a>
-    <button class="sidebar__close" type="button" aria-label="Закрыть меню" data-sidebar-close>×</button>
-    </div>
+{# The compact-width panel keeps the existing submenu layout and shares the drawer's destinations. #}
+<aside class="sidebar" id="mobile-navigation" aria-label="Основная навигация" data-mobile-navigation>
     <nav class="sidebar__nav">
-        <div class="sidebar__group" data-nav-group>
-            <button class="sidebar__category{% if active_page == 'acts' or active_page == 'tasks' or active_page == 'protocols' or active_page == 'smk' or active_page == 'disposal' %} sidebar__category--active{% endif %}"
-                    type="button" aria-expanded="false" aria-controls="sidebar-submenu-quality" data-nav-category>
-                <span>Качество</span>
-                {% if my_counts.quality %}<span class="nav-count" title="Ждут вас: акты, задачи и согласования">{{ my_counts.quality }}</span>{% endif %}
-                <svg class="ui-icon sidebar__chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/></svg>
-            </button>
-            <div class="sidebar__submenu" id="sidebar-submenu-quality" data-nav-submenu hidden>
-                <a class="sidebar__link{% if active_page == 'acts' %} sidebar__link--active{% endif %}" href="{% url 'acts:list' %}">Акты{% if my_counts.acts %} <span class="nav-count" title="Мои акты в работе">{{ my_counts.acts }}</span>{% endif %}</a>
-                <a class="sidebar__link{% if active_page == 'protocols' %} sidebar__link--active{% endif %}" href="{% url 'protocols:list' %}">Протоколы{% if my_counts.approvals %} <span class="nav-count" title="Ждут вашего согласования">{{ my_counts.approvals }}</span>{% endif %}</a>
-                <a class="sidebar__link{% if active_page == 'smk' %} sidebar__link--active{% endif %}" href="{% url 'smk:list' %}">СМК</a>
-                <a class="sidebar__link{% if active_page == 'tasks' %} sidebar__link--active{% endif %}" href="{% url 'tasks:list' %}">Задачи{% if my_counts.tasks %} <span class="nav-count{% if my_counts.tasks_overdue %} nav-count--alert{% endif %}" title="Мои задачи в работе{% if my_counts.tasks_overdue %}, просрочено: {{ my_counts.tasks_overdue }}{% endif %}">{{ my_counts.tasks }}</span>{% endif %}</a>
-                <a class="sidebar__link{% if active_page == 'disposal' %} sidebar__link--active{% endif %}" href="{% url 'disposal:list' %}">Утилизация МП</a>
-            </div>
-        </div>
-        {% comment %}
-        A first-level item that is a link, not a toggle: the documentation
-        library is a single page and has no submenu, so «Документация» opens
-        the file browser directly.
-
-        Every signed-in employee reads the library (closed folders aside).
-        `can_view_documentation` comes from `documents.context_processors` and
-        is the same `can_view_documents()` every documentation view enforces,
-        so the entry and a typed URL can never disagree.
-        {% endcomment %}
-        {% if can_view_documentation %}
-            <div class="sidebar__group">
-                <a class="sidebar__category{% if active_page == 'documents' %} sidebar__category--active{% endif %}" href="{% url 'documents:browse' %}">
-                    <span>Документация</span>
-                </a>
-            </div>
-        {% endif %}
-        {% comment %}
-        «Доски» — the same shape as «Документация»: a first-level link with no
-        submenu. Drawn for whoever has board access (`can_use_boards()`, through
-        `boards.context_processors.boards_access`).
-        {% endcomment %}
-        {% if can_use_boards %}
-            <div class="sidebar__group">
-                <a class="sidebar__category{% if active_page == 'boards' %} sidebar__category--active{% endif %}" href="{% url 'boards:list' %}">
-                    <span>Доски</span>
-                </a>
-            </div>
-        {% endif %}
-        {% comment %}
-        «Заявки» — the same first-level link, for every active employee while
-        some live board takes requests (`can_use_requests()`, lazily through
-        `boards.context_processors.requests_access`): a member of a board or
-        not, anybody files a request there and follows it.
-        {% endcomment %}
-        {% if can_use_requests %}
-            <div class="sidebar__group">
-                <a class="sidebar__category{% if active_page == 'requests' %} sidebar__category--active{% endif %}" href="{% url 'boards:requests' %}">
-                    <span>Заявки</span>
-                </a>
-            </div>
-        {% endif %}
-        <div class="sidebar__group" data-nav-group>
-            <button class="sidebar__category{% if active_page == 'calculator' or active_page == 'plate_cutting' %} sidebar__category--active{% endif %}"
-                    type="button" aria-expanded="false" aria-controls="sidebar-submenu-calculators" data-nav-category>
-                <span>Калькуляторы</span>
-                <svg class="ui-icon sidebar__chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/></svg>
-            </button>
-            <div class="sidebar__submenu" id="sidebar-submenu-calculators" data-nav-submenu hidden>
-                <a class="sidebar__link{% if active_page == 'calculator' %} sidebar__link--active{% endif %}" href="{% url 'calculator:page' %}">Калькулятор времени навивки</a>
-                <a class="sidebar__link{% if active_page == 'plate_cutting' %} sidebar__link--active{% endif %}" href="{% url 'plate_cutting:page' %}">Калькулятор рубки пластин</a>
-            </div>
-        </div>
+        {% include 'includes/sidebar_group.html' with group='Качество' submenu_id='sidebar-submenu-quality' active_pages='acts protocols smk tasks disposal' %}
+        {% for section in quick_access_sections %}
+            {% if section.group == 'Работа' %}
+                <div class="sidebar__group">
+                    <a class="sidebar__category{% if active_page == section.active_page %} sidebar__category--active{% endif %}" href="{{ section.url }}"{% if active_page == section.active_page %} aria-current="location"{% endif %}><span>{{ section.label }}</span></a>
+                </div>
+            {% endif %}
+        {% endfor %}
+        {% include 'includes/sidebar_group.html' with group='Калькуляторы' submenu_id='sidebar-submenu-calculators' active_pages='calculator plate_cutting' %}
     </nav>
-    <div class="sidebar__account">
-        {% if user.is_authenticated %}
-            <div class="sidebar__identity">
-                <strong>{{ user.get_full_name|default:user.username }}</strong>
-                {% if user.userprofile %}
-                    <span>{{ user.userprofile.role_label }}{% if user.userprofile.department %} · {{ user.userprofile.department.name }}{% endif %}</span>
-                {% else %}
-                    <span>Профиль не заполнен</span>
-                {% endif %}
-            </div>
-            <form method="post" action="{% url 'accounts:logout' %}">
-                {% csrf_token %}
-                <button class="link-button link-button--secondary" type="submit">Выйти</button>
-            </form>
-        {% else %}
-            <a class="link-button link-button--secondary" href="{% url 'accounts:login' %}">Войти</a>
-        {% endif %}
-    </div>
 </aside>
+<div class="sidebar-overlay" data-sidebar-overlay hidden></div>

@@ -1087,6 +1087,11 @@ def _get_act_detail_context(
         )
     )
     related_tasks = get_related_tasks(act, user)
+    available_actions = get_available_act_actions(act, user)
+    if not defect_rows and available_actions['ko_decision']:
+        # An empty legacy act can be readable to a workshop user whose queue
+        # does not contain it. Use the same gate as the decision POST.
+        available_actions['ko_decision'] = get_visible_acts_for_user(user).filter(pk=act.pk).exists()
     context = {
         'active_page': 'acts',
         'header_title': '',
@@ -1098,7 +1103,7 @@ def _get_act_detail_context(
         'analysis_label': stages.ANALYSIS,
         'today': timezone.localdate(),
         'detail_tab': _get_detail_tab(detail_tab),
-        'available_actions': get_available_act_actions(act, user),
+        'available_actions': available_actions,
         'defect_rows': defect_rows,
         'defect_decision_rows': defect_decision_rows,
         'history_events': history_events,

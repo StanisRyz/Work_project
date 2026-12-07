@@ -23,25 +23,39 @@
         const cards = [...article.querySelectorAll('[data-defect-card]')];
         if (!cards.length) return;
         const title = article.querySelector('h2');
+        const list = article.querySelector('.act-defect-cards');
+        const keys = cards.map((card, index) => card.dataset.defectKey || `row-${index}`);
+        const selects = cards.map(card => card.querySelector('select[name$="ko_decision"]'));
+        const firstEditable = selects.findIndex(Boolean);
+        const liveWork = article.closest('[data-live-act-work]');
+        const previousDefect = liveWork?.dataset.selectedActDefect;
         article.classList.add('act-decision-workspace');
-        if (!cards.some(card => card.querySelector('select[name$="ko_decision"]'))) {
+
+        const layout = make('div', 'act-decision-layout');
+        list.before(layout);
+        list.classList.add('act-case-pane');
+        layout.append(list);
+
+        let tiles;
+        if (cards.length > 1) {
+            layout.classList.add('act-case-layout');
+            const rail = make('nav', 'act-case-rail');
+            rail.setAttribute('aria-label', 'Список дефектов');
+            tiles = make('div', 'act-decision-tiles act-case-tiles');
+            rail.append(make('h3', '', 'Список дефектов'), tiles);
+            layout.prepend(rail);
+        }
+
+        if (firstEditable === -1) {
             const details = make('details', 'act-decision-overview');
             const summary = make('summary', 'act-decision-summary');
             const verdict = cards[0].querySelector('.act-defect-card__verdict');
             title.before(details);
-            details.append(summary, article.querySelector('.act-defect-cards'));
+            details.append(summary, layout);
             summary.append(title, make('span', 'act-overview-verdict',
                 cards.length === 1 && verdict ? verdict.textContent.trim() : `Дефекты: ${cards.length}`),
                 make('span', 'act-overview-more', 'Подробнее'));
-            if (cards.length === 1) cards[0].open = true;
-            return;
-        }
-
-        const layout = make('div', 'act-decision-layout');
-        const list = article.querySelector('.act-defect-cards');
-        list.before(layout);
-        layout.append(list);
-        if (title.textContent.trim() === 'Решение ТО') {
+        } else if (title.textContent.trim() === 'Решение ТО') {
             const jump = button('act-analysis-jump', 'К причинам и мероприятиям ↓');
             title.after(jump);
             jump.addEventListener('click', () => {
@@ -51,40 +65,53 @@
                 heading.scrollIntoView({ block: 'start' });
             });
         }
-        const tiles = make('nav', 'act-decision-tiles');
-        tiles.setAttribute('aria-label', 'Дефекты');
-        if (cards.length > 1) layout.prepend(tiles);
-        const buttons = cards.map((card, index) => {
-            const number = card.querySelector('.act-defect-card__number').textContent;
+        const entries = tiles ? cards.map((card, index) => {
             const type = card.querySelector('.act-defect-card__type').textContent;
             const tile = button('act-case-tile');
+            const state = make('span', 'act-case-status');
             tile.append(make('span', 'act-case-index', String(index + 1).padStart(2, '0')),
                 make('span', 'act-case-copy', type.trim()),
-                make('span', 'act-case-meta', card.querySelector('.act-defect-card__meta')?.textContent.trim()));
-            card.id = `act-defect-choice-${index}`;
+                make('span', 'act-case-meta', card.querySelector('.act-defect-card__meta:not(.act-defect-card__verdict)')?.textContent.trim()),
+                state);
+            card.id = `act-defect-choice-${keys[index]}`;
             tile.setAttribute('aria-controls', card.id);
-            tile.setAttribute('aria-label', `${number}. ${type.trim()}`);
             tiles.append(tile);
-            return tile;
-        });
+            return { tile, state };
+        }) : [];
+        const showState = (index, label, error = false) => {
+            const state = entries[index]?.state;
+            if (!state) return;
+            state.classList.toggle('act-case-status--error', error);
+            state.textContent = label;
+        };
         function choose(index) {
+            if (liveWork) liveWork.dataset.selectedActDefect = keys[index];
             cards.forEach((card, i) => {
-                card.hidden = i !== index;
-                card.open = i === index;
-                buttons[i].setAttribute('aria-current', String(i === index));
+                const current = i === index;
+                card.hidden = !current;
+                card.open = current;
+                const tile = entries[i]?.tile;
+                if (tile) {
+                    tile.setAttribute('aria-current', String(current));
+                    tile.tabIndex = current ? 0 : -1;
+                }
             });
         }
+        const buttons = entries.map(({ tile }) => tile);
         buttons.forEach((tile, index) => tile.addEventListener('click', () => choose(index)));
-        tiles.addEventListener('keydown', event => handleArrows(event, buttons, event.target, tile => {
+        tiles?.addEventListener('keydown', event => handleArrows(event, buttons, event.target, tile => {
             tile.click();
             tile.focus();
         }));
-        cards.forEach(card => {
+        cards.forEach((card, index) => {
             const header = card.querySelector('summary');
             header.addEventListener('click', event => event.preventDefault());
             header.tabIndex = -1;
-            const select = card.querySelector('select[name$="ko_decision"]');
-            if (!select) return;
+            const select = selects[index];
+            if (!select) {
+                showState(index, card.querySelector('.act-defect-card__verdict')?.textContent.trim() || '');
+                return;
+            }
             const field = select.closest('label');
             const group = make('div', 'act-verdict-options');
             group.setAttribute('role', 'radiogroup');
@@ -110,20 +137,34 @@
                     choice.setAttribute('aria-checked', String(chosen));
                     choice.tabIndex = chosen || (!select.value && i === 0) ? 0 : -1;
                 });
+                if (card.querySelector('.errorlist')) showState(index, 'Проверьте поля', true);
             };
             group.addEventListener('keydown', event => handleArrows(event, options, event.target, choice => {
+                const previousValue = select.value;
                 choice.click();
+                if (event.isTrusted && select.value !== previousValue) {
+                    window.qualityUnsavedGuard?.markDirty();
+                    card.dispatchEvent(new CustomEvent('quality:act-decision-changed', { bubbles: true }));
+                }
                 choice.focus();
             }));
             select.addEventListener('change', sync);
             sync();
         });
         const error = cards.findIndex(card => card.querySelector('.errorlist'));
-        choose(error >= 0 ? error : cards.findIndex(card => card.querySelector('select[name$="ko_decision"]')));
+        const previous = keys.indexOf(previousDefect);
+        choose(error >= 0 ? error : previous >= 0 ? previous : Math.max(firstEditable, 0));
+        if (error >= 0) {
+            const message = cards[error].querySelector('.errorlist');
+            message.tabIndex = -1;
+            message.focus();
+        }
         article.addEventListener('invalid', event => {
             if (event.target.closest('[data-defect-card]')) {
                 const card = event.target.closest('[data-defect-card]');
-                choose(cards.indexOf(card));
+                const index = cards.indexOf(card);
+                choose(index);
+                showState(index, 'Проверьте поля', true);
                 if (event.target.hidden) {
                     event.preventDefault();
                     card.querySelector('.act-verdict-option[tabindex="0"]')?.focus();

@@ -1,26 +1,3 @@
-const menu = document.getElementById('dashboard-menu');
-const toggle = document.querySelector('[data-sidebar-toggle]');
-
-toggle.setAttribute('aria-controls', menu.id);
-toggle.setAttribute('aria-haspopup', 'dialog');
-toggle.addEventListener('click', () => {
-    document.querySelector('.profile-menu').open = false;
-    document.querySelector('.notification-menu').open = false;
-    menu.showModal();
-    toggle.setAttribute('aria-expanded', 'true');
-});
-menu.addEventListener('close', () => {
-    toggle.setAttribute('aria-expanded', 'false');
-    toggle.focus();
-});
-menu.addEventListener('click', event => {
-    const box = menu.getBoundingClientRect();
-    if (event.target === menu && (event.clientX < box.left || event.clientX > box.right ||
-        event.clientY < box.top || event.clientY > box.bottom)) {
-        menu.close();
-    }
-});
-
 // Measure a bounded, deadline-ordered prefix in the normal page layout.
 // The registry link stays beside the filters even when no row fits.
 function fitTaskOverview() {

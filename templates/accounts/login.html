@@ -6,8 +6,6 @@
 {% include 'includes/service_workspace_styles.html' %}
 {% endblock %}
 
-{% block navigation %}{% if user.is_authenticated %}{{ block.super }}{% endif %}{% endblock %}
-
 {% block content %}
 <div class="auth-layout audit-workspace service-workspace service-auth{% if not user.is_authenticated %} service-auth--login{% endif %}">
     <section class="auth-panel" aria-labelledby="login-title">

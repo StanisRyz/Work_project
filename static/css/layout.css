@@ -129,6 +129,8 @@ h4 {
     border-bottom: 1px solid var(--color-border);
 }
 
+.topbar__start { display: contents; }
+
 .topbar__page-title {
     margin-left: 10px;
     color: var(--color-text);

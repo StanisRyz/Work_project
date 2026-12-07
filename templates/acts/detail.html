@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% load static %}
 
-{% block extra_head %}<link rel="stylesheet" href="{% static 'css/act_workspace.css' %}?v=1">{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/act_workspace.css' %}?v=2">{% endblock %}
 
 {% block title %}{{ act.number|default:'Акт б/н' }} · Акты{% endblock %}
 
@@ -100,7 +100,7 @@ height, its feed scrolling inside it and its form always at the foot.
 {# Видимость блока анализа в карточке дефекта. Регистрируется в том же реестре, #}
 {# что и остальные инициализаторы ниже, поэтому переживает замену фрагмента.    #}
 <script src="{% static 'js/ko_decision_form.js' %}?v=20260909-1"></script>
-<script src="{% static 'js/act_workspaces.js' %}?v=1"></script>
+<script src="{% static 'js/act_workspaces.js' %}?v=2"></script>
 <script>
 // Registered instead of bound directly: after a live replacement of the work
 // tab the very same initialiser re-wires the new markup, and `claim()` keeps
