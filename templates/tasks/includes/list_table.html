@@ -1,0 +1,28 @@
+{% load registry %}
+<table class="data-table task-registry-table{% if tab != 'archive' %} task-registry-table--active{% endif %}"{% if label %} id="task-date-rows-{{ key }}" aria-labelledby="task-date-title-{{ key }}"{% endif %}>
+    <colgroup>
+        <col class="task-registry-table__number">
+        <col>
+        <col class="task-registry-table__people">
+        <col class="task-registry-table__type">
+        <col class="task-registry-table__source">
+        <col class="task-registry-table__status">
+        <col class="task-registry-table__due">
+    </colgroup>
+    <thead>
+        <tr>
+            {% sortable_th '№' 'number' sort %}
+            <th scope="col">{% if tab == 'archive' %}Что сделать{% else %}<span class="task-desktop-heading">Задача</span><span class="task-mobile-heading">Что сделать</span>{% endif %}</th>
+            <th scope="col">Исполнители</th>
+            <th scope="col" class="task-registry-table__type">Тип задачи</th>
+            <th scope="col">Источник</th>
+            <th scope="col">Статус</th>
+            {% sortable_th 'Срок' 'due' sort %}
+        </tr>
+    </thead>
+    <tbody>
+        {% for row in group_rows %}
+            {% include 'tasks/includes/list_row.html' %}
+        {% endfor %}
+    </tbody>
+</table>

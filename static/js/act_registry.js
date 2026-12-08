@@ -32,9 +32,9 @@
             trigger = null;
         }
         for (const toggle of results.querySelectorAll('[data-act-stage-toggle]')) {
-            const body = toggle.closest('tbody');
+            const body = document.getElementById(toggle.getAttribute('aria-controls'));
             toggle.hidden = false;
-            body.querySelector('[data-act-stage-title]').hidden = true;
+            toggle.parentElement.querySelector('[data-act-stage-title]').hidden = true;
             toggle.addEventListener('click', () => {
                 const expanded = toggle.getAttribute('aria-expanded') === 'true';
                 if (expanded && body.contains(trigger)) dismiss();

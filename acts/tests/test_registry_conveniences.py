@@ -81,6 +81,38 @@ class RegistryConvenienceTests(TestCase):
         self.assertContains(page, 'data-registry-filter')
         self.assertContains(page, 'data-registry-memory="acts:')
 
+    def test_switch_uses_get_links_and_fragment_keeps_the_same_stage_groups(self):
+        self.client.force_login(self.manager)
+        params = {'scope': 'all', 'search': 'Катушка', 'sort': '-due', 'layout': 'stage'}
+        url = reverse('acts:list')
+
+        page = self.client.get(url, params)
+        fragment = self.client.get(reverse('acts:list_fragment'), params).json()
+
+        query = '?scope=all&amp;search=%D0%9A%D0%B0%D1%82%D1%83%D1%88%D0%BA%D0%B0&amp;sort=-due&amp;layout='
+        self.assertContains(page, f'href="{query}flat&amp;page=1">Единый список</a>')
+        self.assertContains(page, f'href="{query}stage&amp;page=1" aria-current="true">По этапам</a>')
+        self.assertContains(page, 'class="table-card act-table-card act-registry-group"', count=2)
+        self.assertContains(page, '<th scope="col">Продукция</th>', count=2)
+        self.assertContains(page, fragment['results_html'], html=True)
+        self.assertEqual(fragment['act_ids'], [self.beta.pk, self.gamma.pk, self.alpha.pk])
+
+        flat = self.client.get(url, {**params, 'layout': 'flat'})
+        self.assertContains(flat, f'href="{query}flat&amp;page=1" aria-current="true">Единый список</a>')
+        self.assertNotContains(flat, 'class="table-card act-table-card act-registry-group"')
+
+    def test_empty_registry_keeps_its_view_switch_without_create_permission(self):
+        reader = User.objects.create_user('reg_reader')
+        reader.userprofile.role = UserProfile.Role.KO
+        reader.userprofile.save(update_fields=['role'])
+        self.client.force_login(reader)
+
+        page = self.client.get(reverse('acts:list'), {'scope': 'all', 'search': 'Без совпадений'})
+
+        self.assertContains(page, 'По фильтрам ничего не найдено')
+        self.assertContains(page, 'aria-current="true">По этапам</a>')
+        self.assertNotContains(page, f'href="{reverse("acts:create")}"')
+
 
 class DueHintTests(SimpleTestCase):
     today = date(2026, 9, 25)

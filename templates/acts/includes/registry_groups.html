@@ -1,0 +1,38 @@
+{% load registry %}
+<div class="act-registry-groups act-registry-desktop">
+    {% for group, rows in act_groups.items %}
+        <section class="table-card act-table-card act-registry-group" aria-label="{{ group.1 }}">
+            <table class="data-table">
+                <colgroup>
+                    <col class="act-registry-group__number">
+                    <col class="act-registry-group__product">
+                    <col class="act-registry-group__customer">
+                    <col class="act-registry-group__date">
+                    <col class="act-registry-group__due">
+                </colgroup>
+                <thead>
+                    <tr>
+                        <th class="act-registry-stage act-badge--{{ rows.0.status.code|lower }}" scope="col">
+                            <span class="act-registry-a11y">Номер акта, этап </span>
+                            <span data-act-stage-title>{{ group.1 }}</span>
+                            <button type="button" data-act-stage-toggle hidden aria-expanded="true" aria-controls="act-registry-stage-{{ forloop.counter }}">{{ group.1 }}</button>
+                        </th>
+                        <th scope="col">Продукция</th>
+                        {% sortable_th 'Заказчик' 'customer' sort %}
+                        {% if scope == 'archive' %}
+                            {% sortable_th 'Дата архивации' 'date' sort %}
+                        {% else %}
+                            {% sortable_th 'Дата создания' 'date' sort %}
+                        {% endif %}
+                        {% sortable_th 'Срок' 'due' sort %}
+                    </tr>
+                </thead>
+                <tbody id="act-registry-stage-{{ forloop.counter }}">
+                    {% for act in rows %}
+                        {% include 'acts/includes/registry_row.html' with desktop_group=True %}
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+    {% endfor %}
+</div>

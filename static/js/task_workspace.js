@@ -2,6 +2,7 @@
     function initialiseRegistry(container) {
         let selected = null;
         let previousFocus = null;
+        let previousScroll = null;
         const collapsed = new Set();
         const rowFor = id => container.querySelector(`[data-task-row="${id}"]`);
 
@@ -11,7 +12,7 @@
             const content = panel?.querySelector('[data-task-quick-content]');
             const template = row && container.querySelector(`[data-task-quick="${id}"]`);
 
-            selected = template && !row.hidden ? id : null;
+            selected = template && !row.closest('table').hidden ? id : null;
             for (const candidate of container.querySelectorAll('[data-task-row]')) {
                 const active = candidate.dataset.taskRow === selected;
                 candidate.classList.toggle('task-row-selected', active);
@@ -34,14 +35,19 @@
                 button.previousElementSibling.hidden = true;
                 const expanded = !collapsed.has(button.dataset.taskGroup);
                 button.setAttribute('aria-expanded', String(expanded));
-                for (const row of button.closest('tbody').querySelectorAll('[data-task-row]')) row.hidden = !expanded;
+                document.getElementById(button.getAttribute('aria-controls')).hidden = !expanded;
             }
             show(selected);
+            const list = container.querySelector('.task-rows');
+            if (list && previousScroll) list.scrollTo(previousScroll);
+            previousScroll = null;
             if (previousFocus) {
                 const origin = previousFocus.row && rowFor(previousFocus.row);
                 const region = previousFocus.panel && selected ? container.querySelector('#task-quick-panel') : origin;
-                const control = region && !region.hidden && region.querySelectorAll('a,button,[tabindex]')[previousFocus.index];
-                const fallback = container.querySelector('[data-task-row]:not([hidden]) [data-task-preview]');
+                const control = previousFocus.group
+                    ? container.querySelector(`[data-task-group="${previousFocus.group}"]`)
+                    : region?.querySelectorAll('a,button,[tabindex]')[previousFocus.index];
+                const fallback = container.querySelector('.task-registry-table:not([hidden]) [data-task-preview]');
                 (control || fallback)?.focus({ preventScroll: true });
             }
             previousFocus = null;
@@ -85,8 +91,14 @@
         });
         document.addEventListener('quality:task-results-replacing', event => {
             if (event.detail.root !== container) return;
+            const list = container.querySelector('.task-rows');
+            previousScroll = list && { top: list.scrollTop, left: list.scrollLeft };
             const active = document.activeElement;
             if (!container.contains(active)) return;
+            if (active.matches('[data-task-group]')) {
+                previousFocus = { group: active.dataset.taskGroup };
+                return;
+            }
             const row = active.closest('[data-task-row]');
             const panel = active.closest('#task-quick-panel');
             const region = row || panel;

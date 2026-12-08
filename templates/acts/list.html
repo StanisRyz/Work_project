@@ -1,9 +1,13 @@
 {% extends 'base.html' %}
 {% load registry static %}
 
-{% block extra_head %}<link rel="stylesheet" href="{% static 'css/act_workspace.css' %}?v=1">{% endblock %}
+{% block extra_head %}
+    <link rel="stylesheet" href="{% static 'css/act_workspace.css' %}?v=2">
+    <link rel="stylesheet" href="{% static 'css/registry-view-switch.css' %}">
+{% endblock %}
 
 {% block title %}Акты · Экосистема качества{% endblock %}
+{% block content_class %}page-container--act-registry{% endblock %}
 
 {% block content %}
 {% comment %}
@@ -15,15 +19,23 @@ shares that top row instead of owning a heading block of its own.
 tab, filters and order the user last left it with — per user, in this
 browser only. The counts beside the tabs are the unfiltered size of each tab.
 {% endcomment %}
-<div class="act-registry-toolbar" data-registry-memory="acts:{{ request.user.pk }}">
+<h1 class="act-registry-a11y">Реестр актов</h1>
+<div class="act-registry-toolbar act-registry-toolbar--list" data-registry-memory="acts:{{ request.user.pk }}" data-registry-preserve-history>
     <nav class="act-registry-tabs" aria-label="Область списка актов">
         <a class="act-registry-tabs__link{% if scope == 'my' %} act-registry-tabs__link--active{% endif %}" href="?scope=my">Мои акты <span class="tab-count">{{ tab_counts.my }}</span></a>
         <a class="act-registry-tabs__link{% if scope == 'all' %} act-registry-tabs__link--active{% endif %}" href="?scope=all">Все акты <span class="tab-count">{{ tab_counts.all }}</span></a>
         <a class="act-registry-tabs__link{% if scope == 'archive' %} act-registry-tabs__link--active{% endif %}" href="?scope=archive">Архив <span class="tab-count">{{ tab_counts.archive }}</span></a>
     </nav>
-    {% if can_create %}
-        <a class="link-button" href="{% url 'acts:create' %}"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Создать акт</a>
-    {% endif %}
+    <div class="act-registry-toolbar__actions">
+        <div class="act-registry-desktop">
+            {% query_with layout='flat' page=act_page.number as flat_url %}
+            {% query_with layout='stage' page=act_page.number as grouped_url %}
+            {% include 'includes/registry_view_switch.html' with flat_url=flat_url grouped_url=grouped_url grouped_label='По этапам' is_grouped=grouped_by_stage only %}
+        </div>
+        {% if can_create %}
+            <a class="link-button" href="{% url 'acts:create' %}"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Создать акт</a>
+        {% endif %}
+    </div>
 </div>
 
 {% comment %}
@@ -101,4 +113,4 @@ filters and search survive.
 {% endif %}
 {% endblock %}
 
-{% block scripts %}<script src="{% static 'js/act_registry.js' %}?v=1"></script>{% endblock %}
+{% block scripts %}<script src="{% static 'js/act_registry.js' %}?v=2"></script>{% endblock %}

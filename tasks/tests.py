@@ -290,13 +290,15 @@ class TaskViewsTests(TestCase):
         self.assertContains(response, reverse('acts:detail', args=[self.act.pk]))
         # What the task asks and who stands on it are columns of their own.
         self.assertContains(response, future.task_text)
-        self.assertContains(response, '<th>Что сделать</th>')
-        self.assertContains(response, '<th>Исполнители</th>')
-        # «Тип задачи» is the source type; «Статус» is the task's own workflow
-        # status. They are separate columns and never the same value.
-        self.assertContains(response, '<th>Тип задачи</th>')
-        self.assertContains(response, '<th>Источник</th>')
-        self.assertContains(response, '<th>Статус</th>')
+        self.assertContains(response, '<span class="task-desktop-heading">Задача</span>')
+        self.assertContains(response, '<span class="task-mobile-heading">Что сделать</span>')
+        self.assertContains(response, '<th scope="col">Исполнители</th>')
+        # Desktop puts the type under the source, while the narrow view keeps
+        # the type column. Both show the workflow status independently.
+        self.assertContains(response, '<th scope="col" class="task-registry-table__type">Тип задачи</th>')
+        self.assertContains(response, '<span class="task-source-type">По акту</span>')
+        self.assertContains(response, '<th scope="col">Источник</th>')
+        self.assertContains(response, '<th scope="col">Статус</th>')
         self.assertContains(response, 'class="status-badge status-badge--in_progress"')
         # № and Срок sort like every other registry.
         self.assertContains(response, 'sort=number')
