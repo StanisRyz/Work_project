@@ -219,6 +219,37 @@ class TaskListFragmentTests(TaskLiveMixin, TestCase):
         self.assertIn('data-live-task-list', content)
         self.assertIn(f'data-fragment-url="{self.url}"', content)
 
+    def test_deadline_tables_have_the_same_rows_on_the_page_and_in_the_fragment(self):
+        late = self.make_task(self.owner, days=-1)
+        today = self.make_task(self.owner, days=0)
+        upcoming = self.make_task(self.owner, days=5)
+        page = self.client.get(reverse('tasks:list'), {'tab': 'my'})
+        fragment = self.client.get(self.url, {'tab': 'my'}).json()
+
+        self.assertEqual(fragment['task_ids'], [late.pk, today.pk, upcoming.pk])
+        for group in ('late', 'today', 'upcoming'):
+            table = f'id="task-date-rows-{group}" aria-labelledby="task-date-title-{group}"'
+            self.assertContains(page, table, count=1)
+            self.assertIn(table, fragment['results_html'])
+        self.assertContains(page, 'class="task-desktop-heading">Задача</span>', count=3)
+        self.assertContains(page, 'class="task-source-type">По акту</span>', count=3)
+
+    def test_registry_switch_keeps_filters_on_an_empty_list_without_creation_access(self):
+        page = self.client.get(reverse('tasks:list'), {
+            'layout': 'flat', 'source': 'AOK', 'due': 'overdue', 'sort': '-number',
+        })
+
+        self.assertContains(page, 'Задачи не найдены')
+        self.assertNotContains(page, reverse('tasks:create'))
+        self.assertContains(
+            page,
+            'href="?layout=flat&amp;source=AOK&amp;due=overdue&amp;sort=-number&amp;tab=my" '
+            'aria-current="true"',
+        )
+        self.assertContains(page, 'href="?source=AOK&amp;due=overdue&amp;tab=my">По срокам')
+        archive = self.client.get(reverse('tasks:list'), {'tab': 'archive'})
+        self.assertNotContains(archive, 'class="registry-view-switch"')
+
 
 def _query(raw):
     from django.http import QueryDict

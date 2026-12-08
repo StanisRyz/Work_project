@@ -16,7 +16,9 @@
  *   registry was last shown with and reopens it when the registry is entered
  *   bare (the sidebar link, the topbar). Per user, per browser, in
  *   `localStorage`; a URL that already carries a query always wins, and
- *   «Сбросить» therefore resets what is remembered too.
+ *   «Сбросить» therefore resets what is remembered too. Registries with
+ *   `[data-registry-preserve-history]` keep the original bare address on Back
+ *   or Forward even when the browser reloads it from the server.
  */
 (function () {
     'use strict';
@@ -42,14 +44,16 @@
     if (memory && local) {
         const key = `quality-registry:v1:${memory.dataset.registryMemory}`;
         const query = window.location.search;
-        if (!query) {
+        const fromHistory = memory.hasAttribute('data-registry-preserve-history')
+            && window.performance.getEntriesByType('navigation')[0]?.type === 'back_forward';
+        if (query) {
+            local.setItem(key, query);
+        } else if (!fromHistory) {
             const remembered = local.getItem(key);
             if (remembered && remembered !== '?') {
                 window.location.replace(window.location.pathname + remembered);
                 return;
             }
-        } else {
-            local.setItem(key, query);
         }
     }
 

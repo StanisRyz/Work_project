@@ -1,0 +1,4 @@
+<div class="registry-view-switch" role="group" aria-label="{{ aria_label|default:'Вид реестра' }}">
+    <a class="registry-view-switch__link" href="{{ flat_url }}"{% if not is_grouped %} aria-current="true"{% endif %}>Единый список</a>
+    <a class="registry-view-switch__link" href="{{ grouped_url }}"{% if is_grouped %} aria-current="true"{% endif %}>{{ grouped_label }}</a>
+</div>

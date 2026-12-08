@@ -5,7 +5,7 @@
     {% include 'acts/includes/empty_state.html' with title='По фильтрам ничего не найдено' message='Измените параметры поиска или сбросьте фильтры.' %}
 {% else %}
     <div class="act-registry-results" data-act-results>
-        <div class="act-registry-order">
+        <div class="act-registry-order act-registry-mobile">
             <span>Акты · {{ act_page.paginator.count }}</span>
             {% if grouped_by_stage %}
                 <a href="{% query_with layout='flat' page=act_page.number %}">Единый список</a>
@@ -15,7 +15,10 @@
         </div>
         <div class="act-registry-layout">
             <div>
-                <section class="table-card act-table-card">
+                {% if grouped_by_stage %}
+                    {% include 'acts/includes/registry_groups.html' %}
+                {% endif %}
+                <section class="table-card act-table-card{% if grouped_by_stage %} act-registry-mobile{% endif %}">
                     <table class="data-table">
                         <thead><tr>
                             {% sortable_th 'Номер' 'number' sort %}
@@ -27,8 +30,8 @@
                             {% sortable_th 'Срок' 'due' sort %}
                         </tr></thead>
                         {% for group, rows in act_groups.items %}
-                            <tbody>
-                                {% if group.1 %}<tr class="act-registry-stage"><th colspan="7"><span data-act-stage-title>{{ group.1 }}</span><button type="button" data-act-stage-toggle hidden aria-expanded="true">{{ group.1 }}</button> <span>{{ rows|length }} на странице</span></th></tr>{% endif %}
+                            <tbody{% if group.1 %} id="act-list-stage-{{ forloop.counter }}"{% endif %}>
+                                {% if group.1 %}<tr class="act-registry-stage"><th colspan="7"><span data-act-stage-title>{{ group.1 }}</span><button type="button" data-act-stage-toggle hidden aria-expanded="true" aria-controls="act-list-stage-{{ forloop.counter }}">{{ group.1 }}</button> <span>{{ rows|length }} на странице</span></th></tr>{% endif %}
                                 {% for act in rows %}
                                     {% include 'acts/includes/registry_row.html' %}
                                 {% endfor %}

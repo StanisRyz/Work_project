@@ -1,65 +1,41 @@
 {% load registry %}
 {% if rows %}
 <div class="task-result-layout">
-<div class="task-result-list">
-    <div class="task-result-controls">
-        <span>Задач в выборке · {{ rows|length }}</span>
-        {% if tab != 'archive' %}
-            {% if grouped %}
-                <a class="table-link" href="{% query_with layout='flat' %}">Единый список</a>
-            {% else %}
-                <a class="table-link" href="{% query_with layout=None sort=None %}">По срокам</a>
+    <div class="task-result-list">
+        <div class="task-result-controls">
+            <span>Задач в выборке · {{ rows|length }}</span>
+            {% if tab != 'archive' %}
+                {% if grouped %}
+                    <a class="table-link task-mobile-switch" href="{% query_with tab=tab layout='flat' %}">Единый список</a>
+                {% else %}
+                    <a class="table-link task-mobile-switch" href="{% query_with tab=tab layout=None sort=None %}">По срокам</a>
+                {% endif %}
             {% endif %}
-        {% endif %}
-    </div>
-<section class="table-card act-table-card task-rows">
-    <table class="data-table task-registry-table">
-        <colgroup>
-            <col class="task-registry-table__number">
-            <col>
-            <col class="task-registry-table__people">
-            <col class="task-registry-table__type">
-            <col class="task-registry-table__source">
-            <col class="task-registry-table__status">
-            <col class="task-registry-table__due">
-        </colgroup>
-        <thead>
-            <tr>
-                {% sortable_th '№' 'number' sort %}
-                <th>Что сделать</th>
-                <th>Исполнители</th>
-                <th>Тип задачи</th>
-                <th>Источник</th>
-                <th>Статус</th>
-                {% sortable_th 'Срок' 'due' sort %}
-            </tr>
-        </thead>
-        {% for key, label, group_rows in row_groups %}
-        <tbody>
-            {% if label %}
-            <tr class="task-date-group">
-                <th colspan="7">
-                    <span data-task-group-title>{{ label }}</span>
-                    <button type="button" data-task-group="{{ key }}" aria-expanded="true" hidden>{{ label }}</button>
-                    <span>{{ group_rows|length }}</span>
-                </th>
-            </tr>
-            {% endif %}
-            {% for row in group_rows %}
-                {% include 'tasks/includes/list_row.html' %}
+        </div>
+        <div class="table-card act-table-card task-rows{% if grouped %} task-rows--grouped{% elif tab != 'archive' %} task-rows--active{% endif %}">
+            {% for key, label, group_rows in row_groups %}
+                {% if label %}
+                    <section class="task-date-section" aria-labelledby="task-date-title-{{ key }}">
+                        <h2 class="task-date-group" id="task-date-title-{{ key }}">
+                            <span data-task-group-title>{{ label }}</span>
+                            <button type="button" data-task-group="{{ key }}" aria-controls="task-date-rows-{{ key }}" aria-expanded="true" hidden>{{ label }}</button>
+                            <span class="task-date-group__count">{{ group_rows|length }}</span>
+                        </h2>
+                        {% include 'tasks/includes/list_table.html' %}
+                    </section>
+                {% else %}
+                    {% include 'tasks/includes/list_table.html' %}
+                {% endif %}
             {% endfor %}
-        </tbody>
-        {% endfor %}
-    </table>
-</section>
-</div>
-<aside id="task-quick-panel" class="task-quick-panel" aria-label="Быстрый просмотр задачи" hidden>
-    <div class="task-quick-top">
-        <h2>Быстрый просмотр</h2>
-        <button type="button" class="link-button link-button--secondary" data-task-preview-close>Закрыть</button>
+        </div>
     </div>
-    <div data-task-quick-content></div>
-</aside>
+    <aside id="task-quick-panel" class="task-quick-panel" aria-label="Быстрый просмотр задачи" hidden>
+        <div class="task-quick-top">
+            <h2>Быстрый просмотр</h2>
+            <button type="button" class="link-button link-button--secondary" data-task-preview-close>Закрыть</button>
+        </div>
+        <div data-task-quick-content></div>
+    </aside>
 </div>
 {% for row in rows %}
     {% include 'tasks/includes/quick_view.html' %}
