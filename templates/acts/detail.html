@@ -1,7 +1,10 @@
 {% extends 'base.html' %}
 {% load static %}
 
-{% block extra_head %}<link rel="stylesheet" href="{% static 'css/act_workspace.css' %}?v=2">{% endblock %}
+{% block extra_head %}
+<link rel="stylesheet" href="{% static 'css/act_workspace.css' %}?v=2">
+<link rel="stylesheet" href="{% static 'css/quality_detail_layout.css' %}">
+{% endblock %}
 
 {% block title %}{{ act.number|default:'Акт б/н' }} · Акты{% endblock %}
 

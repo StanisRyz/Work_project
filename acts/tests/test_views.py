@@ -514,8 +514,7 @@ class ActViewTests(TestCase):
 
         self.assertContains(
             response,
-            '<span class="user-text text-clamp-1" title="АО «Электрощит»">АО «Электрощит»</span>',
-            html=True,
+            'title="АО «Электрощит»">АО «Электрощит»</span>',
         )
         row = response.content.decode().split(f'data-act-row="{unnamed.pk}"', 1)[1].split('</tr>', 1)[0]
         self.assertIn('<td>—</td>', row)

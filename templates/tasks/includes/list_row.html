@@ -1,19 +1,21 @@
 {% load people %}
 <tr data-task-row="{{ row.task.pk }}" data-row-url="{% url 'tasks:detail' row.task.pk %}{% if list_query %}?{{ list_query }}{% endif %}">
-    <td><a class="table-link" href="{% url 'tasks:detail' row.task.pk %}{% if list_query %}?{{ list_query }}{% endif %}">№{{ row.task.pk }}</a></td>
+    <td><a class="table-link registry-cell-clamp" href="{% url 'tasks:detail' row.task.pk %}{% if list_query %}?{{ list_query }}{% endif %}">№{{ row.task.pk }}</a></td>
     <td>
-        <span data-task-title class="user-text text-ellipsis task-registry-table__line" title="{{ row.task.task_text }}">{{ row.task.task_text }}</span>
+        <span data-task-title class="user-text text-ellipsis task-registry-table__line registry-cell-clamp" title="{{ row.task.task_text }}">{{ row.task.task_text }}</span>
         <button type="button" class="task-preview-button user-text text-ellipsis" data-task-preview aria-expanded="false"
                 aria-controls="task-quick-panel" hidden title="{{ row.task.task_text }}">
-            <span class="task-a11y-only">Быстрый просмотр задачи №{{ row.task.pk }}. </span>{{ row.task.task_text }}
+            <span class="task-a11y-only">Быстрый просмотр задачи №{{ row.task.pk }}. </span><span class="registry-cell-clamp">{{ row.task.task_text }}</span>
         </button>
     </td>
-    <td>{% with people=row.task.assignees.all %}{% if people %}<span class="user-text text-ellipsis task-registry-table__line" title="{% for a in people %}{{ a.user|person_name }}{% if not forloop.last %}, {% endif %}{% endfor %}">{% for a in people %}{{ a.user|person_name }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>{% else %}—{% endif %}{% endwith %}</td>
-    <td class="task-registry-table__type"><span class="text-ellipsis task-registry-table__line" title="{{ row.type_label }}">{{ row.type_label }}</span></td>
+    <td>{% with people=row.task.assignees.all %}{% if people %}<span class="user-text text-ellipsis task-registry-table__line registry-cell-clamp" title="{% for a in people %}{{ a.user|person_name }}{% if not forloop.last %}, {% endif %}{% endfor %}">{% for a in people %}{{ a.user|person_name }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>{% else %}—{% endif %}{% endwith %}</td>
+    <td class="task-registry-table__type"><span class="text-ellipsis task-registry-table__line registry-cell-clamp" title="{{ row.type_label }}">{{ row.type_label }}</span></td>
     <td>
-        {% if row.source.url %}<a class="table-link user-text text-ellipsis task-registry-table__line" href="{{ row.source.url }}" title="{{ row.source.label }}">{{ row.source.label }}</a>{% else %}—{% endif %}
-        {% if tab != 'archive' %}<span class="task-source-type">{{ row.type_label }}</span>{% endif %}
+        <span class="registry-cell-clamp task-source" title="{% if row.source.url %}{{ row.source.label }}{% else %}—{% endif %}{% if tab != 'archive' %} · {{ row.type_label }}{% endif %}">
+            {% if row.source.url %}<a class="table-link user-text text-ellipsis task-registry-table__line" href="{{ row.source.url }}" title="{{ row.source.label }}">{{ row.source.label }}</a>{% else %}—{% endif %}
+            {% if tab != 'archive' %}<span class="task-source-type">{{ row.type_label }}</span>{% endif %}
+        </span>
     </td>
-    <td>{% if row.state.variant %}<span class="approval-status approval-status--{{ row.state.variant }}">{{ row.state.label }}</span>{% else %}<span class="status-badge status-badge--{{ row.state.badge }}">{{ row.state.label }}</span>{% endif %}</td>
-    <td>{% include 'includes/due_date.html' with date=row.task.due_date done=row.task.status.is_final %}</td>
+    <td><span class="{% if row.state.variant %}approval-status approval-status--{{ row.state.variant }}{% else %}status-badge status-badge--{{ row.state.badge }}{% endif %}"><span class="registry-cell-clamp" title="{{ row.state.label }}">{{ row.state.label }}</span></span></td>
+    <td><span class="registry-cell-clamp">{% include 'includes/due_date.html' with date=row.task.due_date done=row.task.status.is_final %}</span></td>
 </tr>

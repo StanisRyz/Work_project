@@ -10,9 +10,9 @@
     {% endfor %}
     {% if can_send_for_approval %}<p>Отправка сохранит текущий текст и откроет согласование.</p>{% endif %}
     <div class="protocol-editor__actions">
-        <button class="link-button link-button--secondary" type="submit" form="protocol-editor-form" data-protocol-workflow-submit>Сохранить черновик</button>
+        <button class="link-button link-button--secondary link-button--compact" type="submit" form="protocol-editor-form" data-protocol-workflow-submit>Сохранить черновик</button>
         {% if can_send_for_approval %}
-            <button class="link-button" type="button"
+            <button class="link-button link-button--compact" type="button"
                     data-protocol-workflow-submit
                     data-confirm
                     data-confirm-form="protocol-editor-form"

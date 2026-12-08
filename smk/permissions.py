@@ -40,7 +40,7 @@ def requires_task_type_choice(user):
 def can_submit_smk_design(task, user):
     """Only the designated author may submit even when an admin can read it."""
     return (
-        task.smk_design_finding_id is not None
+        task.smk_design_id is not None
         and getattr(user, 'is_authenticated', False)
         and user.is_active
         and task.individual_assignee_id == user.pk
@@ -58,11 +58,11 @@ def can_archive_smk_source(source, user):
     """
     if source.is_archived or not can_create_smk_task(user):
         return False
-    designs = source.tasks.filter(smk_design_finding__isnull=False)
+    designs = source.tasks.filter(smk_design__isnull=False)
     if designs.exclude(status__code='COMPLETED').exists():
         return False
     return not source.current_actions.filter(
-        non_conformity__design_task__isnull=False,
+        design__isnull=False,
     ).exclude(tasks__status__code='COMPLETED').exists()
 
 

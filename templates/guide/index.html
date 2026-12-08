@@ -5,7 +5,6 @@
 <div class="guide">
     <header class="guide-intro">
         <h1>Пособие</h1>
-        <p>Выберите роль или работу, чтобы узнать, что делать и кому перейдёт задача.</p>
     </header>
     {% if not filtered %}
         <div class="guide-start">
@@ -42,7 +41,7 @@
             {% if filtered %}<a href="{% url 'guide:index' %}">Сбросить</a>{% endif %}
         </div>
     </form>
-    {% if filtered %}<p class="guide-result-count">Найдено {{ result_count }}</p>{% endif %}
+    {% if filtered %}<p class="guide-result-count">Сценарии · {{ result_count }}</p>{% endif %}
     {% if groups %}
         <div class="guide-catalogue">
             <nav class="guide-toc" aria-label="Оглавление пособия">
@@ -56,9 +55,9 @@
                         <div class="guide-grid">
                             {% for scenario in scenarios %}
                                 <article class="guide-card">
-                                    {% if scenario.has_frames %}<span class="guide-category">Тренажёр</span>{% endif %}
                                     <h3><a href="{% url 'guide:scenario' scenario.slug %}{{ filter_query }}">{{ scenario.title }}</a></h3>
                                     <p>{{ scenario.summary }}</p>
+                                    {% if scenario.has_frames %}<p class="guide-training-label">Тренажёр со снимками</p>{% endif %}
                                     {% if not scenario.common %}
                                         <ul class="guide-roles" aria-label="Роли">
                                             {% for name in scenario.role_labels %}<li>{{ name }}</li>{% endfor %}

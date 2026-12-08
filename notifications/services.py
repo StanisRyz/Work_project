@@ -1221,10 +1221,10 @@ def _task_event_text(event_type, task, context=None):
         )
     if event_type == Notification.EventType.SMK_TASK_ASSIGNED:
         label = task.smk_source.label
-        if task.smk_design_finding_id:
+        if task.smk_design_id:
             return NotificationText(
-                f'Назначена разработка КМ по записи {label}',
-                f'Вам поручено разработать корректирующее мероприятие по записи {label}.',
+                f'Назначена разработка КМ по записи {label} · задача №{task.pk}',
+                f'Вам поручено разработать корректирующее мероприятие по записи {label}, задача №{task.pk}.',
                 'Откройте задачу и заполните мероприятие, срок и исполнителей.',
             )
         return NotificationText(

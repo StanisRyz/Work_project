@@ -1,15 +1,16 @@
+{% load registry %}
 <tr data-act-row="{{ act.pk }}" data-row-url="{% url 'acts:detail' act.pk %}">
-    <td><a class="table-link" href="{% url 'acts:detail' act.pk %}">{{ act.number|default:'б/н' }}</a></td>
+    <td><a class="table-link registry-cell-clamp" href="{% url 'acts:detail' act.pk %}" title="{{ act.number|default:'б/н' }}">{{ act.number|default:'б/н' }}</a></td>
     {% if desktop_group %}
         {% include 'acts/includes/registry_product_cell.html' %}
         {% include 'acts/includes/registry_customer_cell.html' %}
         {% include 'acts/includes/registry_date_cell.html' %}
     {% else %}
         {% include 'acts/includes/registry_date_cell.html' %}
-        <td class="act-registry-type">{{ act.get_act_type_display }}</td>
+        <td class="act-registry-type"><span class="registry-cell-clamp" title="{{ act.get_act_type_display }}">{{ act.get_act_type_display }}</span></td>
         {% include 'acts/includes/registry_customer_cell.html' %}
         {% include 'acts/includes/registry_product_cell.html' %}
-        <td class="act-registry-status">{% include 'acts/includes/status_badge.html' with status=act.status %}</td>
+        <td class="act-registry-status">{% include 'acts/includes/status_badge.html' with status=act.status registry_clamp=True %}</td>
     {% endif %}
-    <td class="act-registry-due">{% if act.due_date %}{% include 'includes/due_date.html' with date=act.due_date done=act.status.is_final %}{% else %}—{% endif %}</td>
+    <td class="act-registry-due"{% if act.due_date and not act.status.is_final %} title="{{ act.due_date|due_hint }}"{% endif %}>{% if act.due_date %}{% include 'includes/due_date.html' with date=act.due_date done=act.status.is_final %}{% else %}—{% endif %}</td>
 </tr>

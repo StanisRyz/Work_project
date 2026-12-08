@@ -1,0 +1,11 @@
+/* Apply to the cell's contents so the table keeps its native layout. */
+@media (min-width: 951px) {
+    .registry-cell-clamp:not([hidden]) {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+        overflow-wrap: anywhere;
+        white-space: normal;
+    }
+}

@@ -18,6 +18,7 @@ sit at the top of the card, under the progress line and above the list of
     sits behind the list of согласующие.
     {% endcomment %}
     <p class="protocol-approval-progress">Согласовано: {{ approval_progress.approved }} из {{ approval_progress.total }} · Редакция {{ approval_progress.revision }}</p>
+    <div class="protocol-approval-track" aria-hidden="true"><span style="width: {% widthratio approval_progress.approved approval_progress.total 100 %}%"></span></div>
     {% if can_decide_approval %}
         <div class="protocol-workspace__notice">
             <strong>Требуется ваше согласование</strong>
@@ -34,14 +35,14 @@ sit at the top of the card, under the progress line and above the list of
             A live fragment starts disabled until the browser checks that the
             displayed document and approval panel show the same revision.
             {% endcomment %}
-            <button class="link-button" type="button"
+            <button class="link-button link-button--compact" type="button"
                     data-protocol-workflow-submit{% if is_approval_fragment %} disabled{% endif %}
                     data-confirm
                     data-confirm-url="{% url 'protocols:approve' protocol.pk %}?expected_revision={{ approval_progress.revision|unlocalize }}"
                     data-confirm-title="Согласовать протокол?"
                     data-confirm-text="Согласование будет зафиксировано в протоколе с указанием вашего имени, даты и времени. Комментарий не требуется."
                     data-confirm-label="Согласовать">Согласовать</button>
-            <button class="link-button link-button--warning" type="button"
+            <button class="link-button link-button--warning link-button--compact" type="button"
                     data-protocol-workflow-submit{% if is_approval_fragment %} disabled{% endif %}
                     data-confirm
                     data-confirm-url="{% url 'protocols:return_for_revision' protocol.pk %}?expected_revision={{ approval_progress.revision|unlocalize }}"
@@ -66,8 +67,8 @@ sit at the top of the card, under the progress line and above the list of
         {% for row in current_approvals %}
             <li class="protocol-approval-item protocol-approval-item--{{ row.variant }}">
                 <div class="protocol-approval-item__who">
-                    <strong>{{ row.approval.display_name }}</strong>
-                    <span>{{ row.approval.department_name|default:'—' }}{% if row.approval.position %} · {{ row.approval.position }}{% endif %}</span>
+                    <strong class="user-text">{{ row.approval.display_name }}</strong>
+                    <span class="user-text">{{ row.approval.department_name|default:'—' }}{% if row.approval.position %} · {{ row.approval.position }}{% endif %}</span>
                     {% if row.reason %}<span class="protocol-approval-item__reason" title="Почему согласует">{{ row.reason }}</span>{% endif %}
                 </div>
                 <div class="protocol-approval-item__state">

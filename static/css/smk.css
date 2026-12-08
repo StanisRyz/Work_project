@@ -225,6 +225,8 @@ table.smk-table .smk-cell--clipped {
     place-items: center;
 }
 
+.smk-deadline__toggle[hidden] { display: none; }
+
 .smk-deadline__toggle:hover {
     background: var(--color-surface-muted, rgb(15 23 42 / 6%));
     color: var(--color-text);
@@ -254,6 +256,8 @@ table.smk-table .smk-cell--clipped {
     background: var(--color-surface-muted);
 }
 
+.smk-tasks-panel__title { display: none; }
+
 .smk-tasks {
     display: grid;
     max-height: min(325px, 40vh);
@@ -280,20 +284,15 @@ table.smk-table .smk-cell--clipped {
 
 .smk-tasks li:first-child { border-top: 0; }
 
-/* `min-width: 0` is what lets the wording shrink at all — without it a grid
-   item refuses to go below its content and pushes the срок out of the row. */
 .smk-tasks__text {
-    min-width: 0;
-    overflow: hidden;
     color: var(--color-text);
     text-decoration: none;
-    text-overflow: ellipsis;
-    white-space: nowrap;
 }
 
 .smk-tasks__text:hover { text-decoration: underline; }
 
 .smk-tasks__due { justify-self: end; }
+.smk-tasks__due-hint { display: none; }
 
 /* The task's state, a neutral label that keeps its own width and truncates
    rather than wrapping, so the wording beside it never pushes it out. */
@@ -320,8 +319,158 @@ table.smk-table .smk-cell--clipped {
 
 .smk-filter-panel { grid-template-columns: repeat(3, minmax(200px, 300px)) repeat(3, auto); }
 
+@media (min-width: 951px) {
+    .app-main:has(.smk-registry) { background: var(--color-navigation-bg); }
+
+    .page-container--smk-registry {
+        padding-inline: clamp(20px, calc(20px + (100vw - 950px) / 10), 65px);
+    }
+
+    .smk-registry .act-registry-toolbar { margin-bottom: 12px; }
+    .smk-registry .smk-filter-panel {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) repeat(3, auto);
+        justify-content: stretch;
+        padding-block: 8px;
+        margin-bottom: 12px;
+        border-radius: var(--radius);
+    }
+
+    .smk-registry .act-filter-panel + .fill-region > :is(.act-table-card, .empty-state) {
+        border-top: 1px solid var(--color-border);
+        border-radius: calc(2 * var(--radius));
+    }
+
+    .smk-registry .act-table-card {
+        flex: 0 1 auto;
+        min-height: 0;
+        padding-inline: 12.5px;
+    }
+
+    .smk-registry .smk-table { min-width: 0; }
+    .smk-registry .smk-table__number { width: 9%; }
+    .smk-registry .smk-table__origin { width: 15.5%; }
+    .smk-registry .smk-table__date { width: 11%; }
+    .smk-registry .smk-table__department { width: 18.75%; }
+    .smk-registry .smk-table__count { width: 11%; }
+    .smk-registry .smk-table__due { width: 16%; }
+    .smk-registry .smk-table__status { width: 18.75%; }
+
+    .smk-registry .smk-table th {
+        padding-block: 12px;
+        background: var(--color-surface);
+        vertical-align: middle;
+        white-space: normal;
+    }
+
+    .smk-registry .smk-table td { padding-block: 11px; }
+    .smk-registry .smk-table tbody tr:last-child > td,
+    .smk-registry .smk-table tr:has(+ .smk-tasks-row:last-child[hidden]) > td { border-bottom: 0; }
+
+    .smk-registry .smk-table td:first-child > .table-link { font-weight: 400; }
+    .smk-registry .smk-table .smk-cell--clipped { white-space: normal; }
+    .smk-registry .status-badge { max-width: 100%; white-space: normal; text-wrap: balance; }
+    .smk-registry .smk-progress { max-width: 112.5px; }
+    .smk-registry .smk-progress__label { font-weight: 400; }
+    .smk-registry .smk-progress__bar { background: var(--color-border); }
+
+    .smk-registry .smk-deadline {
+        display: grid;
+        grid-template-areas: 'date toggle' 'hint hint';
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 0 7.5px;
+    }
+
+    .smk-registry .smk-deadline .due-date-cell { display: contents; }
+    .smk-registry .smk-deadline :is(.due-date, .smk-deadline__none) {
+        grid-area: date;
+        justify-self: start;
+    }
+
+    .smk-registry .smk-deadline .due-date__hint { grid-area: hint; margin-top: 2.5px; }
+    .smk-registry .smk-deadline > :is(.smk-deadline__toggle, noscript) { grid-area: toggle; }
+    .smk-registry .due-date { white-space: nowrap; }
+    .smk-registry .due-date__hint {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .smk-registry .smk-deadline__none,
+    .smk-registry .smk-deadline__toggle { color: var(--color-muted); }
+
+    .smk-registry .smk-deadline__toggle[aria-expanded='true'],
+    .smk-registry .smk-deadline__toggle:hover { background: var(--color-primary-soft); color: var(--color-primary); }
+
+    .smk-registry :is(a, button, select):focus-visible {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 2px;
+    }
+
+    .smk-registry .smk-table tr:has(.smk-deadline__toggle[aria-expanded='true']) {
+        background: var(--color-primary-soft);
+    }
+
+    .smk-registry .smk-table .smk-tasks-row > td { padding: 10px 12.5px; }
+
+    .smk-registry .smk-tasks-panel {
+        overflow: hidden;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius);
+        background: var(--color-surface);
+    }
+
+    .smk-registry .smk-tasks-panel__title {
+        display: block;
+        margin: 0;
+        padding: 8px 12.5px;
+        border-bottom: 1px solid var(--color-border);
+        background: var(--color-surface-muted);
+        font-size: var(--font-size-sm);
+        font-weight: 650;
+    }
+
+    .smk-registry .smk-tasks { padding: 0 12.5px; }
+
+    .smk-registry .smk-tasks li {
+        grid-template-columns: minmax(0, 1fr) 17% 18%;
+        padding-block: 8px;
+        font-size: 14px;
+    }
+
+    .smk-registry .smk-tasks__text {
+        color: var(--color-primary);
+        font-weight: 650;
+    }
+
+    .smk-registry .smk-tasks__due {
+        display: grid;
+        max-width: 100%;
+        justify-items: start;
+        justify-self: start;
+        gap: 2.5px;
+    }
+
+    .smk-registry .smk-tasks__due-hint { display: block; font-size: inherit; }
+
+    .smk-registry .smk-tasks__status {
+        justify-self: start;
+        max-width: 100%;
+        white-space: normal;
+    }
+}
+
+@media (951px <= width <= 1090px) {
+    .smk-registry .smk-table :is(th, td) { padding-inline: 9px; }
+    .smk-registry .smk-deadline { column-gap: 3px; }
+    .smk-registry .due-date:is(.due-date--overdue, .due-date--soon) { padding-inline: 5px; }
+}
+
 /* СМК master-detail, progressively enhanced. With scripting off the rail is
    absent and the same sections show every finding and action in document order. */
+.smk-editor__manual:not([hidden]) {
+    display: grid;
+    gap: 12px;
+}
+
 .smk-master[data-smk-enhanced] {
     display: grid;
     grid-template-columns: minmax(0, 200px) minmax(0, 1fr);
@@ -392,15 +541,6 @@ table.smk-table .smk-cell--clipped {
 }
 .smk-master .smk-measure__due { overflow-wrap: anywhere; }
 .smk-master[data-smk-enhanced] [data-smk-detail-findings] .smk-block__count { display: none; }
-.smk-master__long-finding {
-    display: block;
-    max-block-size: min(21vh, 154px);
-    overflow: auto;
-    overscroll-behavior: contain;
-    padding-inline-end: 10px;
-}
-.smk-master__long-finding:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
-
 @media (max-width: 980px) {
     .smk-master[data-smk-enhanced] { grid-template-columns: minmax(0, 1fr); }
     .smk-master__rail { position: static; }

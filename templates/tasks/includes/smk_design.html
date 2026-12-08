@@ -48,6 +48,11 @@
             {% endfor %}
         </div>
     </section>
+{% elif task.status.code == 'CANCELLED' %}
+    <section class="task-detail-execution-card task-smk-design">
+        <h2>Разработка КМ отменена</h2>
+        {% if task.cancellation_reason %}<div class="task-comment-block user-text">{{ task.cancellation_reason|linebreaksbr }}</div>{% endif %}
+    </section>
 {% else %}
     <section class="task-detail-execution-card task-smk-design">
         <h2>Разработка корректирующего мероприятия</h2>

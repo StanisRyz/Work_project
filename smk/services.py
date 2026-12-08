@@ -43,8 +43,8 @@ notification system exists.
 import logging
 
 from django.contrib.auth.models import User
-from django.db import transaction
-from django.db.models import Max
+from django.db import connection, transaction
+from django.db.models import F
 from django.utils import timezone
 
 from ecosystem.logging_utils import log_event
@@ -52,6 +52,7 @@ from ecosystem.workdays import add_working_days
 
 from .models import (
     SmkActionAssignee,
+    SmkActionDesign,
     SmkCorrectiveAction,
     SmkHistoryEvent,
     SmkNonConformity,
@@ -74,6 +75,16 @@ DESIGN_DUE_WORKING_DAYS = 2
 
 class SmkWorkflowError(Exception):
     pass
+
+
+def lock_smk_source(source_id):
+    """Lock the source first inside the caller's transaction on either backend."""
+    sources = SmkSource.objects.filter(pk=source_id)
+    if not connection.features.has_select_for_update:
+        # SQLite acquires its writer lock on the first write. Acquire it
+        # before reading so a competing writer cannot invalidate our snapshot.
+        sources.update(updated_at=F('updated_at'))
+    return sources.select_for_update().get()
 
 
 def _record(source, actor, event_type, message):
@@ -206,42 +217,49 @@ def _create_action(source, item, index, findings, *, actor):
     return action, tasks
 
 
-def _issue_design_tasks(findings, submitted, *, actor):
+def _create_design(item, index, findings, *, actor):
     from notifications.services import notify_smk_task_assigned
     from tasks.services import TaskWorkflowError, create_smk_design_task
 
-    tasks = []
-    for finding, item in zip(findings, submitted):
-        requested_author = item.get('design_author')
-        if requested_author is None:
-            continue
-        author = User.objects.filter(
-            pk=requested_author.pk, is_active=True, userprofile__is_active=True,
-            userprofile__department__is_active=True,
-        ).select_related('userprofile__department').first()
-        if author is None or author.userprofile.department_id != requested_author.userprofile.department_id:
-            raise SmkWorkflowError('Выбранный разработчик больше не доступен в указанном подразделении.')
-        try:
-            task = create_smk_design_task(
-                finding, author, created_by=actor,
-                due_date=add_working_days(timezone.localdate(), DESIGN_DUE_WORKING_DAYS),
-            )
-        except TaskWorkflowError as exc:
-            raise SmkWorkflowError(str(exc)) from exc
-        notify_smk_task_assigned(task, actor, [author])
-        _record(
-            finding.source, actor, SmkHistoryEvent.EventType.DESIGN_ASSIGNED,
-            f'По несоответствию №{finding.number} назначена задача на разработку КМ №{task.pk}.',
+    position = item.get('non_conformity')
+    if position is None or not 0 <= position < len(findings):
+        raise SmkWorkflowError('Выберите несоответствие для разработки КМ.')
+    finding = findings[position]
+    try:
+        author = User.objects.select_related('userprofile__department').get(
+            pk=item['design_author'].pk, is_active=True, userprofile__is_active=True,
+            userprofile__department=item['department'], userprofile__department__is_active=True,
         )
-        tasks.append(task)
+    except User.DoesNotExist as exc:
+        raise SmkWorkflowError('Выбранный разработчик больше не доступен в указанном подразделении.') from exc
+    design = SmkActionDesign.objects.create(finding=finding, display_order=index)
+    try:
+        task = create_smk_design_task(
+            design, author, created_by=actor,
+            due_date=add_working_days(timezone.localdate(), DESIGN_DUE_WORKING_DAYS),
+        )
+    except TaskWorkflowError as exc:
+        raise SmkWorkflowError(str(exc)) from exc
+    notify_smk_task_assigned(task, actor, [author])
+    _record(
+        finding.source, actor, SmkHistoryEvent.EventType.DESIGN_ASSIGNED,
+        f'По несоответствию №{finding.number} назначена задача на разработку КМ №{task.pk}.',
+    )
+    return task
+
+
+def _create_action_row(source, item, index, findings, *, actor):
+    if item.get('design_author'):
+        return [_create_design(item, index, findings, actor=actor)]
+    _, tasks = _create_action(source, item, index, findings, actor=actor)
     return tasks
 
 
-def _check_manual_actions(actions, delegated_positions, finding_count):
-    if not actions and (not finding_count or len(delegated_positions) != finding_count):
+def _check_action_rows(actions, non_conformities):
+    if any(item.get('design_author') or item.get('delegated') for item in non_conformities):
+        raise SmkWorkflowError('Поручение на разработку перенесено в строку КМ. Откройте форму заново.')
+    if not actions:
         raise SmkWorkflowError('Добавьте хотя бы одно корректирующее мероприятие.')
-    if any(item.get('non_conformity') in delegated_positions for item in actions):
-        raise SmkWorkflowError('Мероприятие для этого несоответствия разрабатывает назначенный сотрудник.')
 
 
 def _write_content(source, non_conformities, actions, *, actor):
@@ -265,10 +283,9 @@ def _write_content(source, non_conformities, actions, *, actor):
         )
         for index, item in enumerate(non_conformities)
     ]
-    tasks = _issue_design_tasks(findings, non_conformities, actor=actor)
+    tasks = []
     for index, item in enumerate(actions):
-        _, created = _create_action(source, item, index, findings, actor=actor)
-        tasks.extend(created)
+        tasks.extend(_create_action_row(source, item, index, findings, actor=actor))
     return tasks
 
 
@@ -288,10 +305,11 @@ def _sync_findings(source, submitted, *, superseded_at):
     kept = set()
     findings = []
     for index, item in enumerate(submitted):
-        finding = existing.get(item['id']) if item['id'] is not None else None
-        # A repeated id is a forged or duplicated row, never identity: the
-        # second occurrence is stored as the new finding it really is.
-        if finding is None or finding.pk in kept:
+        pk = item['id']
+        if pk is not None and (pk not in existing or pk in kept):
+            raise SmkWorkflowError('Некорректная ссылка на несоответствие. Обновите страницу.')
+        finding = existing.get(pk)
+        if finding is None:
             finding = SmkNonConformity.objects.create(
                 source=source, text=item['text'], display_order=index,
             )
@@ -338,14 +356,18 @@ def create_smk_source(*, origin, audit_date, department, non_conformities,
             outcome='rejected',
         )
         raise SmkWorkflowError('Создание задачи СМК недоступно.')
-    delegated = {index for index, row in enumerate(non_conformities) if row.get('design_author')}
-    _check_manual_actions(actions, delegated, len(non_conformities))
+    _check_action_rows(actions, non_conformities)
+    delegated = any(item.get('design_author') for item in actions)
+    if any(item.get('id') or item.get('design_id') for item in actions):
+        raise SmkWorkflowError('Новая запись не может ссылаться на существующие мероприятия.')
     if delegated and submission_key is None:
         raise SmkWorkflowError('Форма устарела. Откройте форму создания записи заново.')
 
     with transaction.atomic():
         fields = dict(origin=origin, audit_date=audit_date, department=department, created_by=created_by)
-        if delegated:
+        if submission_key is not None:
+            if not connection.features.has_select_for_update:
+                SmkSource.objects.filter(delegation_submission_key=submission_key).update(updated_at=F('updated_at'))
             source, created = SmkSource.objects.get_or_create(
                 delegation_submission_key=submission_key, defaults=fields,
             )
@@ -416,7 +438,7 @@ def update_smk_source(source, *, origin, audit_date, department,
     from tasks.services import TaskWorkflowError, cancel_smk_action_tasks
 
     with transaction.atomic():
-        locked = SmkSource.objects.select_for_update().get(pk=source.pk)
+        locked = lock_smk_source(source.pk)
         if not can_edit_smk_source(locked, actor):
             log_event(
                 logger,
@@ -430,73 +452,59 @@ def update_smk_source(source, *, origin, audit_date, department,
             )
             raise SmkWorkflowError('Редактирование записи СМК недоступно.')
 
-        existing_delegations = dict(locked.current_non_conformities.filter(
-            design_task__isnull=False,
-        ).values_list('pk', 'text'))
-        delegated_positions = set()
-        submitted_delegations = set()
-        for index, row in enumerate(non_conformities):
-            finding_id = row['id']
-            if finding_id in existing_delegations:
-                if (
-                    finding_id in submitted_delegations or row['text'] != existing_delegations[finding_id]
-                    or row.get('design_author')
-                ):
-                    raise SmkWorkflowError('Несоответствие с назначенной разработкой изменить нельзя.')
-                submitted_delegations.add(finding_id)
-                delegated_positions.add(index)
-            elif row.get('design_author'):
-                if finding_id is not None:
-                    raise SmkWorkflowError('Разработку КМ можно назначить только для нового несоответствия.')
-                delegated_positions.add(index)
-        if submitted_delegations != existing_delegations.keys():
-            raise SmkWorkflowError('Несоответствие с назначенной разработкой удалить нельзя. Обновите страницу.')
-        if delegated_positions and source_version != locked.updated_at.isoformat():
+        _check_action_rows(actions, non_conformities)
+        existing_designs = {
+            design.pk: design for design in SmkActionDesign.objects.filter(finding__source=locked)
+            .select_related('finding')
+        }
+        if (
+            source_version is not None or existing_designs or any(item.get('design_author') for item in actions)
+        ) and source_version != locked.updated_at.isoformat():
             raise SmkWorkflowError('Запись уже изменилась. Обновите страницу и повторите редактирование.')
-        _check_manual_actions(actions, delegated_positions, len(non_conformities))
+        protected_findings = {design.finding_id: design.finding.text for design in existing_designs.values()}
+        submitted_findings = {row['id']: row['text'] for row in non_conformities}
+        if any(submitted_findings.get(pk) != text for pk, text in protected_findings.items()):
+            raise SmkWorkflowError('Несоответствие с назначенной разработкой нельзя изменить или удалить.')
 
         superseded_at = timezone.now()
-        findings = _sync_findings(
-            locked, non_conformities, superseded_at=superseded_at,
-        )
-
-        if existing_delegations:
-            designed_actions = list(locked.current_actions.filter(
-                non_conformity_id__in=existing_delegations,
-            ))
-            designed_ids = {action.pk for action in designed_actions}
-            if any(item['id'] in designed_ids for item in actions):
-                raise SmkWorkflowError('Разработанное мероприятие нельзя изменить в форме записи СМК.')
-            for index, action in enumerate(designed_actions, start=len(actions)):
-                action.display_order = index
-            if designed_actions:
-                SmkCorrectiveAction.objects.bulk_update(designed_actions, ['display_order'])
-
-        # Read once, with the assignees the fingerprint needs.
+        findings = _sync_findings(locked, non_conformities, superseded_at=superseded_at)
         existing = {
-            action.pk: action
-            for action in locked.current_actions.filter(non_conformity__design_task__isnull=True)
+            action.pk: action for action in locked.current_actions.filter(design__isnull=True)
             .prefetch_related('assignees')
         }
-        # `keep` rows are only repositioned; `create` rows are written fresh.
-        # A measure claiming an id that is already spoken for is treated as a
-        # new one — identity is never taken on trust.
         plan = []
         kept_ids = set()
+        seen_actions = set()
+        seen_designs = set()
         for index, item in enumerate(actions):
-            current = existing.get(item['id']) if item['id'] is not None else None
-            if (
-                current is not None
-                and current.pk not in kept_ids
-                and _stored_fingerprint(current) == _submitted_fingerprint(item)
-            ):
+            design_id = item.get('design_id')
+            action_id = item.get('id')
+            if design_id is not None:
+                design = existing_designs.get(design_id)
+                position = item.get('non_conformity')
+                if (
+                    design is None or design_id in seen_designs or action_id is not None
+                    or item.get('design_author') or position is None or not 0 <= position < len(findings)
+                    or findings[position].pk != design.finding_id
+                ):
+                    raise SmkWorkflowError('Выданное поручение нельзя изменить. Обновите страницу.')
+                seen_designs.add(design_id)
+                plan.append(('design', index, item, design))
+                continue
+            current = None
+            if action_id is not None:
+                current = existing.get(action_id)
+                if current is None or action_id in seen_actions or item.get('design_author'):
+                    raise SmkWorkflowError('Некорректная ссылка или режим мероприятия. Обновите страницу.')
+                seen_actions.add(action_id)
+            if current is not None and _stored_fingerprint(current) == _submitted_fingerprint(item):
                 kept_ids.add(current.pk)
                 plan.append(('keep', index, item, current))
             else:
                 plan.append(('create', index, item, None))
-        replaced = [
-            action for pk, action in existing.items() if pk not in kept_ids
-        ]
+        if seen_designs != existing_designs.keys():
+            raise SmkWorkflowError('Выданное поручение нельзя удалить. Обновите страницу.')
+        replaced = [action for pk, action in existing.items() if pk not in kept_ids]
 
         try:
             cancelled = cancel_smk_action_tasks(
@@ -524,13 +532,19 @@ def update_smk_source(source, *, origin, audit_date, department,
             update_fields=['origin', 'audit_date', 'department', 'updated_at'],
         )
 
-        created = _issue_design_tasks(findings, non_conformities, actor=actor)
+        created = []
         for kind, index, item, current in plan:
             if kind == 'create':
-                _, tasks = _create_action(
-                    locked, item, index, findings, actor=actor,
-                )
-                created.extend(tasks)
+                created.extend(_create_action_row(locked, item, index, findings, actor=actor))
+                continue
+            if kind == 'design':
+                if current.display_order != index:
+                    current.display_order = index
+                    current.save(update_fields=['display_order'])
+                if current.result_id:
+                    SmkCorrectiveAction.objects.filter(pk=current.result_id).exclude(display_order=index).update(
+                        display_order=index,
+                    )
                 continue
             # A kept measure: only what does not reach its задача may have
             # moved — where it sits on the page, which finding it answers, and
@@ -583,16 +597,20 @@ def complete_smk_design(task, *, actor, text, due_date, assignees):
 
     # The same source lock as edit/archive. The task lock serializes retries.
     with transaction.atomic():
-        source = SmkSource.objects.select_for_update().get(pk=task.smk_source_id)
+        source = lock_smk_source(task.smk_source_id)
         locked = Task.objects.select_for_update().get(
             pk=task.pk, smk_source=source, source_type=Task.SourceType.SMK_DESIGN,
         )
         if not can_submit_smk_design(locked, actor):
             raise SmkWorkflowError('Разработка мероприятия доступна только назначенному сотруднику.')
-        if locked.status.code == 'COMPLETED':
-            return
-        finding = locked.smk_design_finding
-        if source.is_archived or locked.status.code != 'IN_PROGRESS' or finding.superseded_at:
+        design = SmkActionDesign.objects.select_for_update().get(pk=locked.smk_design_id)
+        if locked.status.code == 'COMPLETED' and design.result_id:
+            return design.result
+        finding = design.finding
+        if (
+            source.is_archived or locked.status.code != 'IN_PROGRESS' or finding.superseded_at
+            or finding.source_id != source.pk or design.result_id
+        ):
             raise SmkWorkflowError('Задача на разработку мероприятия уже недоступна.')
         text = text.strip()
         if not text or not due_date or not assignees or assignees[0].pk != locked.individual_assignee_id:
@@ -609,29 +627,28 @@ def complete_smk_design(task, *, actor, text, due_date, assignees):
             for employee in assignees
         ):
             raise SmkWorkflowError('Проверьте, что ответственные активны и относятся к указанным подразделениям.')
-        if source.current_actions.filter(non_conformity=finding).exists():
-            raise SmkWorkflowError('Для этого несоответствия мероприятие уже сохранено.')
         try:
             status = TaskStatus.objects.get(code='COMPLETED', is_active=True)
         except TaskStatus.DoesNotExist as exc:
             raise SmkWorkflowError('Не найден активный статус задачи «Выполнено».') from exc
 
-        last_position = source.current_actions.aggregate(position=Max('display_order'))['position']
-        index = 0 if last_position is None else last_position + 1
-        _create_action(
+        result, _ = _create_action(
             source, {
                 'text': text, 'due_date': due_date, 'non_conformity': 0,
                 'department': employees[actor.pk].userprofile.department,
                 'assignees': [employees[employee.pk] for employee in assignees],
                 'split_for_assignees': False,
-            }, index, [finding], actor=actor,
+            }, design.display_order, [finding], actor=actor,
         )
+        design.result = result
+        design.save(update_fields=['result'])
         mark_task_completed(locked, actor, text, status)
         source.save(update_fields=['updated_at'])
         _record(
             source, actor, SmkHistoryEvent.EventType.DESIGN_COMPLETED,
             f'По задаче №{locked.pk} сохранено мероприятие для несоответствия №{finding.number}.',
         )
+        return result
 
 
 def archive_smk_source(source, *, actor):
@@ -648,7 +665,7 @@ def archive_smk_source(source, *, actor):
     write the transition.
     """
     with transaction.atomic():
-        locked = SmkSource.objects.select_for_update().get(pk=source.pk)
+        locked = lock_smk_source(source.pk)
         if not can_archive_smk_source(locked, actor):
             log_event(
                 logger,

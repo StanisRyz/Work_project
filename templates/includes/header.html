@@ -30,7 +30,7 @@
                 <span class="notification-menu__counter" data-notification-counter{% if not notification_unread_count %} hidden{% endif %}>{{ notification_unread_count }}</span>
             </summary>
             <div class="notification-menu__popup">
-                <div class="notification-menu__heading"><strong>Уведомления</strong><a href="{% url 'notifications:list' %}">Все</a></div>
+                <div class="notification-menu__heading"><strong>Уведомления</strong><a class="service-mobile-only" href="{% url 'notifications:list' %}">Все</a></div>
                 {% comment %}
                 Only the *contents* of this container are ever replaced, so the
                 menu toggle handler registered on the <details> stays valid.
@@ -52,28 +52,34 @@
         <button class="topbar__icon-button" type="button"
                 aria-label="Сообщить об ошибке" title="Сообщить об ошибке"
                 data-confirm
+                data-confirm-context="bug-report"
                 data-confirm-url="{% url 'bugs:report' %}?next={{ request.get_full_path|urlencode }}"
                 data-confirm-title="Сообщить об ошибке"
-                data-confirm-text="Опишите, что пошло не так. Сообщение получат сотрудники, отвечающие за работу системы."
+                data-confirm-text="Опишите проблему. Страница, с которой вы отправляете сообщение, приложится автоматически."
                 data-confirm-label="Отправить"
                 data-confirm-comment="required"
                 data-confirm-comment-label="Что произошло"
                 data-confirm-comment-name="comment"
                 data-confirm-comment-placeholder="Например: на странице акта не открывается вкладка «Вложения»"
-                data-confirm-comment-error="Опишите ошибку — без описания сообщение бесполезно.">
+                data-confirm-comment-error="Опишите, что произошло.">
             {# A bug, stroked like every other topbar icon. #}
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6a3 3 0 0 1 6 0M8 8h8v5a4 4 0 0 1-8 0zM8 10H5M8 14H5.5M8.5 17.5 6 19M16 10h3M16 14h2.5M15.5 17.5 18 19M12 17v4"/></svg>
         </button>
         {% endif %}
         {% if user.is_authenticated %}
+        {% with role_text=user|role_summary %}
         <details class="profile-menu">
             <summary aria-label="Открыть меню профиля">
                 <span class="profile-menu__avatar">{{ user.first_name|first|default:user.username|first|upper }}{{ user.last_name|first|upper }}</span>
-                <span class="profile-menu__identity"><strong>{{ user.get_full_name|default:user.username }}</strong>{% with role_text=user|role_summary %}<small title="{{ role_text }}">{{ role_text }}</small>{% endwith %}</span>
+                <span class="profile-menu__identity"><strong>{{ user.get_full_name|default:user.username }}</strong><small title="{{ role_text }}">{{ role_text }}</small></span>
                 {# Same stroked chevron as the assignee dropdown inside a task. #}
                 <svg class="ui-icon profile-menu__chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/></svg>
             </summary>
             <div class="profile-menu__popup">
+                <div class="profile-menu__account service-desktop-only">
+                    <strong>{{ user.get_full_name|default:user.username }}</strong>
+                    <small>{{ role_text }}</small>
+                </div>
                 {% comment %}
                 A real link to the full page, upgraded by `password_change.js`
                 into the dialog below. Without JavaScript it simply navigates
@@ -84,6 +90,7 @@
                 <form method="post" action="{% url 'accounts:logout' %}" data-logout-form data-draft-owner="{{ user.pk }}">{% csrf_token %}<button type="submit">Выйти</button></form>
             </div>
         </details>
+        {% endwith %}
         {% endif %}
     </div>
 </header>

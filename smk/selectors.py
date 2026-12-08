@@ -10,7 +10,7 @@ from django.utils import timezone
 from accounts.models import Department
 from tasks.models import Task
 
-from .models import SmkSource
+from .models import SmkActionDesign, SmkSource
 
 
 # The three halves of the registry. «Работа» is a live record with work still
@@ -185,7 +185,8 @@ def build_smk_list_state(params):
     if selected['year']:
         sources = sources.filter(audit_date__year=int(selected['year']))
     tab_querysets = {name: _in_tab(sources, name) for name in LIST_TABS}
-    sources = tab_querysets[tab]
+    # Aggregation suppresses the model's default ordering in the registry SQL.
+    sources = tab_querysets[tab].order_by(*SmkSource._meta.ordering)
     # Rows, not the bare queryset: the state pill is derived per record, and
     # deriving it here keeps the template to reading values rather than
     # computing one.
@@ -248,15 +249,16 @@ def build_confirmation_summary(cleaned):
     server-side confirmation step) and, by `smk_form.js`, into the dialog
     without a round trip.
     """
+    manual = [row for row in cleaned['actions'] if 'assignees' in row]
     assignees = []
-    for action in cleaned['actions']:
+    for action in manual:
         for user in action['assignees']:
             label = user.get_full_name() or user.username
             if label not in assignees:
                 assignees.append(label)
     design_authors = [
         user.get_full_name() or user.username
-        for row in cleaned['non_conformities']
+        for row in cleaned['actions']
         if (user := row.get('design_author')) is not None
     ]
     return {
@@ -264,8 +266,9 @@ def build_confirmation_summary(cleaned):
         'audit_date': cleaned['audit_date'],
         'department_label': str(cleaned['department']),
         'non_conformity_count': len(cleaned['non_conformities']),
-        'action_count': len(cleaned['actions']),
-        **({'design_authors': design_authors} if design_authors else {}),
+        'action_count': len(manual),
+        'design_count': len(design_authors),
+        'design_authors': list(dict.fromkeys(design_authors)),
         'assignees': assignees,
     }
 
@@ -351,22 +354,22 @@ def get_source_detail(source):
     """
     rows = [
         _measure_row(action)
-        for action in source.current_actions.select_related('department', 'non_conformity')
+        for action in source.current_actions.select_related('department', 'non_conformity', 'design__task')
         .prefetch_related(
             'assignees__user', 'tasks__status', 'tasks__individual_assignee',
         )
     ]
-    findings = source.current_non_conformities.select_related(
-        'design_task__status', 'design_task__individual_assignee',
-    )
+    designs_by_finding = {}
+    designs = list(SmkActionDesign.objects.filter(finding__source=source).select_related(
+        'task__status', 'task__individual_assignee',
+    ))
+    for design in designs:
+        designs_by_finding.setdefault(design.finding_id, []).append(design)
     finding_rows = [
-        {'item': finding, 'design_task': getattr(finding, 'design_task', None)}
-        for finding in findings
+        {'item': finding, 'designs': designs_by_finding.get(finding.pk, [])}
+        for finding in source.current_non_conformities
     ]
-    pending_design = any(
-        row['design_task'] and row['design_task'].status.code != 'COMPLETED'
-        for row in finding_rows
-    )
+    pending_design = any(design.task.status.code != 'COMPLETED' for design in designs)
     # What «Количество задач» in the information card counts: the real tasks
     # that exist, not the measures that should have produced them. A split
     # measure contributes one per исполнитель, which is what a reader counts on

@@ -67,42 +67,21 @@
      * or unconfirmed submission.
      */
     const syncNonConformityOptions = () => {
-        const options = [];
-        const delegated = new Set();
-        form.querySelectorAll(
-            '[data-block="nonconformities"] [data-row] textarea[name$="-text"]',
-        ).forEach((field, index) => {
-            const text = field.value.trim();
+        const options = new Map();
+        rowsOf(findingsBlock).forEach((row, index) => {
+            const text = findingText(row);
             if (!text) return;
-            const row = field.closest('[data-row]');
-            if (row.hasAttribute('data-design-locked') || row.querySelector('[data-design-toggle]')?.checked) {
-                delegated.add(String(index));
-                return;
-            }
             const short = text.length > 60 ? `${text.slice(0, 60)}…` : text;
-            options.push({ value: String(index), label: `№${index + 1} — ${short}` });
+            options.set(String(index), `№${index + 1} — ${short}`);
         });
-        form.querySelectorAll('[data-non-conformity-select]').forEach((select) => {
-            // `data-selected` is the server's answer and is only consulted
-            // while the field has not been rebuilt yet; afterwards the live
-            // value wins, so a user's own choice is never overwritten.
-            const current = 'selected' in select.dataset
-                ? select.dataset.selected
-                : select.value;
-            select.textContent = '';
-            select.append(new Option('Не указано', ''));
-            options.forEach((item) => select.append(new Option(item.label, item.value)));
-            if (delegated.has(current)) {
-                select.append(new Option('Для выбранного несоответствия поручена разработка КМ', current));
-            }
-            select.value = options.some((item) => item.value === current) || delegated.has(current)
-                ? current : '';
-            select.setCustomValidity(delegated.has(select.value)
-                ? 'Выберите другое несоответствие или уберите связь.' : '');
-            // Consulted once. Kept any longer, it would bring the server's
-            // answer back on every keystroke in a finding — and a link the
-            // author had deliberately set to «Не указано» could never be
-            // removed.
+        form.querySelectorAll('select[data-non-conformity-select]').forEach((select) => {
+            const current = select.dataset.selected ?? select.value;
+            const missing = current !== '' && !options.has(current);
+            select.replaceChildren(new Option('Не указано', ''));
+            options.forEach((label, value) => select.append(new Option(label, value)));
+            if (missing) select.append(new Option('Выбранное несоответствие не заполнено', current));
+            select.value = current;
+            select.setCustomValidity(missing ? 'Заполните или выберите другое несоответствие.' : '');
             delete select.dataset.selected;
         });
     };
@@ -117,7 +96,7 @@
      */
     const syncSplitOption = (action) => {
         const toggle = action.querySelector('[data-split-checkbox]');
-        if (!toggle) return;
+        if (!toggle || wantsDesign(action)) return;
         const named = [...action.querySelectorAll('[data-assignee-row] [data-employee-select]')]
             .filter((select) => select.value).length;
         const offered = named > 1;
@@ -135,7 +114,9 @@
     const rail = master.querySelector('[data-smk-editor-rail]');
     const choices = rail.querySelector('[data-smk-choices]');
     const addAction = actionsBlock.querySelector('[data-add-row]');
-    const delegationNote = actionsBlock.querySelector('[data-design-manual-note]');
+    const addFinding = rail.querySelector('[data-add-row]');
+    const actionLimit = Number(actionsBlock.dataset.rowLimit);
+    const findingLimit = Number(findingsBlock.dataset.rowLimit);
     const emptyNote = actionsBlock.querySelector('[data-smk-group-empty]');
     const buttons = new WeakMap();
     let activeFinding;
@@ -143,10 +124,10 @@
 
     const findingText = (row) => row.querySelector('textarea').value.trim();
     const actionLink = (row) => row.querySelector('[data-non-conformity-select]').value;
-    const wantsDesign = (row) => Boolean(row &&
-        (row.hasAttribute('data-design-locked') || row.querySelector('[data-design-toggle]')?.checked));
-    const rowFilled = (row) => [...row.querySelectorAll('textarea, select, input[type="date"], input[name$="-id"]')]
-        .some((field) => field.value.trim());
+    const wantsDesign = (row) => Boolean(row.querySelector('[data-design-toggle]')?.checked);
+    const rowFilled = (row) => row.hasAttribute('data-saved-design') || wantsDesign(row) ||
+        [...row.querySelectorAll('textarea, select, input[type="date"], input[name$="-id"]')]
+            .some((field) => !field.disabled && !field.matches('[data-non-conformity-select]') && field.value.trim());
 
     const chosenFinding = (row, findings = rowsOf(findingsBlock)) => {
         if (actionLink(row) === '') return null;
@@ -191,10 +172,7 @@
             const excerpt = findingText(row);
             button.children[1].textContent = excerpt.length > 140 ? `${excerpt.slice(0, 140)}…`
                 : excerpt || 'Текст пока не введён';
-            button.children[2].textContent = error ? 'Проверьте поля'
-                : row.dataset.smkDesignState === 'ready' ? 'КМ разработано'
-                    : wantsDesign(row) ? 'Разработка КМ поручена'
-                    : `КМ: ${linked.length}`;
+            button.children[2].textContent = error ? 'Проверьте поля' : `КМ: ${linked.length}`;
             button.setAttribute('aria-pressed', String(row === activeFinding));
             button.toggleAttribute('data-smk-error', Boolean(error));
             row.toggleAttribute('data-smk-other', row !== activeFinding);
@@ -216,7 +194,6 @@
         });
 
         findingsBlock.toggleAttribute('data-smk-other', activeFinding === null);
-        const delegated = wantsDesign(activeFinding);
         let visible = 0;
         actions.forEach((row, index) => {
             const matches = chosenFinding(row, findings) === activeFinding;
@@ -225,19 +202,14 @@
             if (matches && !row.hidden) visible += 1;
         });
         actionsBlock.querySelector('[data-section-count]').textContent = visible;
-        delegationNote.hidden = !delegated;
-        delegationNote.textContent = activeFinding?.dataset.smkDesignState === 'ready'
-            ? 'КМ уже разработано. Его можно посмотреть в карточке записи.'
-            : 'Готовое мероприятие появится после завершения задачи на разработку.';
-        emptyNote.hidden = visible > 0 || delegated;
+        emptyNote.hidden = visible > 0;
         emptyNote.textContent = activeFinding
             ? findingText(activeFinding)
                 ? 'По этому несоответствию ещё нет мероприятий.'
                 : 'Сначала опишите несоответствие, затем добавьте мероприятия.'
             : 'Общих мероприятий без привязки нет.';
-        // A saved delegated finding has its resulting measure on the audit tab,
-        // not in the manual edit form. No manual measure can be added to it.
-        addAction.disabled = Boolean(activeFinding && (delegated || !findingText(activeFinding)));
+        addAction.disabled = actions.length >= actionLimit && !actions.some((row) => row.hidden);
+        addFinding.disabled = findings.length >= findingLimit;
     };
 
     form.querySelector('a[href="#smk-findings"]')?.addEventListener('click', () => {
@@ -281,36 +253,46 @@
         revealRow(event.target);
     }, true);
 
-    const syncManualRows = () => {
+    const syncActionRows = () => {
         rowsOf(actionsBlock).forEach((row) => {
             const filled = rowFilled(row);
-            row.hidden = !filled && !row.hasAttribute('data-manual-open') && !row.querySelector('.field-error');
-            row.querySelectorAll('[data-manual-required]').forEach((field) => {
-                field.required = filled;
+            row.hidden = !filled && !row.hasAttribute('data-row-open') && !row.querySelector('.field-error');
+            row.querySelectorAll('[data-manual-required], [data-assignee-row] select').forEach((field) => {
+                field.required = filled && !field.disabled;
             });
         });
         syncMaster();
     };
 
-    const syncAllPairs = () => {
-        form.querySelectorAll('[data-design-toggle]').forEach((toggle) => {
-            const author = toggle.closest('[data-row]').querySelector('[data-design-author]');
-            author.hidden = !toggle.checked;
+    const syncActionMode = (row) => {
+        const manual = row.querySelector('[data-manual-fields]');
+        if (!manual) return;
+        const delegated = wantsDesign(row);
+        const author = row.querySelector('[data-design-author]');
+        if (author) {
+            author.hidden = !delegated;
             author.querySelectorAll('select').forEach((select) => {
-                select.disabled = !toggle.checked;
-                select.required = toggle.checked;
+                select.disabled = !delegated;
+                select.required = delegated;
             });
-        });
+        }
+        manual.hidden = delegated;
+        manual.querySelectorAll('input, textarea, select').forEach((field) => { field.disabled = delegated; });
+        row.querySelector('select[data-non-conformity-select]').required = delegated;
+        syncSplitOption(row);
+    };
+
+    const syncAllPairs = () => {
+        rowsOf(actionsBlock).forEach(syncActionMode);
         form.querySelectorAll('[data-employee-pair]').forEach((pair) => {
             if (!pair.closest('[hidden]')) syncPair(pair);
         });
-        form.querySelectorAll('[data-block="actions"] [data-row]').forEach(syncSplitOption);
-        syncManualRows();
+        syncActionRows();
     };
 
     form.addEventListener('click', (event) => {
         const target = event.target;
-        if (target.matches('[data-add-row]')) {
+        if (target.matches('[data-add-row]:not(:disabled)')) {
             const block = target.hasAttribute('data-smk-add-finding') ? findingsBlock : target.closest('[data-block]');
             const list = block.querySelector('[data-row-list]');
             let added = block === actionsBlock ? rowsOf(block).find((row) => row.hidden && !rowFilled(row)) : null;
@@ -319,62 +301,38 @@
                 added = list.lastElementChild;
             }
             if (block === actionsBlock) {
-                added.setAttribute('data-manual-open', '');
+                added.setAttribute('data-row-open', '');
                 const select = added.querySelector('[data-non-conformity-select]');
                 select.dataset.selected = activeFinding ? String(rowsOf(findingsBlock).indexOf(activeFinding)) : '';
             } else {
                 activeFinding = added;
             }
             renumber(block);
-            syncAllPairs();
             syncNonConformityOptions();
-            syncMaster();
+            syncAllPairs();
             added.querySelector('textarea').focus();
             return;
         }
         if (target.matches('[data-remove-row]')) {
             const block = target.closest('[data-block]');
-            const list = block.querySelector('[data-row-list]');
-            // The server requires at least one row in both blocks, so the last
-            // one stays and is simply cleared.
             const rows = rowsOf(block);
             const row = target.closest('[data-row]');
-            if (rows.length > 1) {
-                if (block.dataset.block === 'nonconformities') {
-                    const removed = rows.indexOf(row);
-                    // Keep each link attached to its finding when row indices shift.
-                    form.querySelectorAll('[data-non-conformity-select]').forEach((select) => {
-                        if (!select.value) return;
-                        const position = Number(select.value);
-                        select.dataset.selected = position === removed
-                            ? '' : String(position - (position > removed ? 1 : 0));
-                    });
+            const removed = rows.indexOf(row);
+            if (block === findingsBlock) {
+                for (const field of form.querySelectorAll('[data-non-conformity-select]')) {
+                    if (field.value === '') continue;
+                    const position = Number(field.value);
+                    const next = position === removed ? '' : String(position - (position > removed ? 1 : 0));
+                    if (field.matches('select')) field.dataset.selected = next;
+                    else field.value = next;
                 }
-                row.remove();
-                if (block === findingsBlock) activeFinding = rowsOf(block)[Math.min(rows.indexOf(row), rows.length - 2)];
-            } else {
-                row.removeAttribute('data-manual-open');
-                // Cleared, not removed — and the hidden identity goes with the
-                // content: what is left is a new empty row, not the measure
-                // that used to be there.
-                list.querySelectorAll(
-                    'textarea, input[type="date"], input[type="hidden"], select',
-                ).forEach((field) => { field.value = ''; });
-                list.querySelectorAll('input[type="checkbox"]').forEach((field) => {
-                    field.checked = false;
-                });
-                // A cleared мероприятие keeps one empty исполнитель row, as a
-                // new one starts with — not the whole list of the old one.
-                list.querySelectorAll('[data-assignee-list]').forEach((assignees) => {
-                    [...assignees.querySelectorAll('[data-assignee-row]')]
-                        .slice(1)
-                        .forEach((row) => row.remove());
-                });
             }
+            if (rows.length === 1) row.replaceWith(block.querySelector('[data-row-template]').content.cloneNode(true));
+            else row.remove();
+            if (block === findingsBlock) activeFinding = rowsOf(block)[Math.min(removed, rowsOf(block).length - 1)];
             renumber(block);
-            syncAllPairs();
             syncNonConformityOptions();
-            syncMaster();
+            syncAllPairs();
             if (block === findingsBlock) (buttons.get(activeFinding) || groupChoice).focus();
             else (addAction.disabled ? groupChoice : addAction).focus();
             return;
@@ -403,16 +361,14 @@
     form.addEventListener('change', (event) => {
         if (event.target.matches('[data-design-toggle]')) {
             syncAllPairs();
-            syncNonConformityOptions();
-            syncMaster();
             return;
         }
-        if (event.target.matches('[data-non-conformity-select]')) {
+        if (event.target.matches('select[data-non-conformity-select]')) {
             syncNonConformityOptions();
             revealRow(event.target);
             event.target.focus();
         }
-        syncManualRows();
+        syncActionRows();
         if (event.target.matches('[data-split-checkbox]')) {
             // Only the hint under it changes; nothing else in the editor
             // depends on how a measure will be executed.
@@ -436,7 +392,7 @@
         if (event.target.matches('[data-block="nonconformities"] textarea')) {
             syncNonConformityOptions();
         }
-        if (event.target.matches('[data-block] textarea')) syncManualRows();
+        if (event.target.matches('[data-block] textarea')) syncActionRows();
     });
 
     // ------------------------------------------------------------ confirmation
@@ -456,7 +412,7 @@
         // apart even though both name their text field `…-text`.
         const filled = (block) => [...form.querySelectorAll(
             `[data-block="${block}"] [data-row] textarea[name$="-text"]`,
-        )].filter((field) => field.value.trim()).length;
+        )].filter((field) => !field.disabled && field.value.trim()).length;
 
         const origin = form.querySelector('[name="origin"]');
         const originLabel = origin && origin.selectedIndex > 0
@@ -465,7 +421,7 @@
 
         const assignees = [];
         form.querySelectorAll('[data-assignee-row] [data-employee-select]').forEach((select) => {
-            if (!select.value) return;
+            if (select.disabled || !select.value) return;
             const label = select.options[select.selectedIndex].textContent.trim();
             if (label && !assignees.includes(label)) assignees.push(label);
         });
@@ -490,7 +446,8 @@
             .map((toggle) => toggle.closest('[data-row]').querySelector('[data-employee-select]'))
             .filter((select) => select.value)
             .map((select) => select.selectedOptions[0].textContent.trim());
-        set('[data-smk-confirm-design]', authors.length ? authors.join(', ') : '—');
+        set('[data-smk-confirm-design-count]', String(authors.length));
+        set('[data-smk-confirm-design]', authors.length ? [...new Set(authors)].join(', ') : '—');
         set('[data-smk-confirm-assignees]', assignees.length ? assignees.join(', ') : '—');
     };
 
@@ -530,11 +487,13 @@
     rail.hidden = false;
     const firstError = form.querySelector('[data-smk-editor-master] [data-row] .field-error');
     if (firstError && revealRow(firstError)) {
-        const scope = firstError.closest('[data-design-author], .protocol-action-row__assignees-body');
+        const scope = firstError.matches('[data-design-error]')
+            ? firstError.closest('[data-row]')?.querySelector('[data-design-author]')
+            : firstError.closest('.protocol-action-row__assignees-body');
         const field = firstError.closest('label')?.querySelector('textarea, input, select') ||
             scope?.querySelector('[data-employee-select]:not(:disabled)') ||
             scope?.querySelector('[data-department-select]:not(:disabled)') ||
-            firstError.closest('[data-row]')?.querySelector('textarea');
+            firstError.closest('[data-row]')?.querySelector('textarea:not(:disabled), [data-design-toggle]');
         field?.focus();
     }
 })();

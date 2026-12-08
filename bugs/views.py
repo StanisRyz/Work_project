@@ -17,6 +17,8 @@ from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
+from tasks.permissions import can_view_task
+
 from .models import BugReport
 from .permissions import can_report_bug, can_view_bug_report
 from .services import BugWorkflowError, report_bug
@@ -86,7 +88,9 @@ def bug_report_detail(request, pk):
     )
     if not can_view_bug_report(report, request.user):
         raise Http404('No BugReport matches the given query.')
+    task = report.task
     return render(request, 'bugs/detail.html', {
         'header_title': report.label,
         'report': report,
+        'visible_task': task if task and can_view_task(task, request.user) else None,
     })

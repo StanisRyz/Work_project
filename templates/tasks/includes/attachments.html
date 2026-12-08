@@ -18,7 +18,7 @@ list, removed through the same `tasks:delete_attachment`).
     back in the «Выполнение» error slot like any other. Routing tasks never
     reach this page — `task_detail` redirects them to their document.
     {% endcomment %}
-    {% if task.requires_attachment %}
+    {% if task.requires_attachment and not attachments %}
         <p class="task-attachment-required">Для выполнения этой задачи необходимо добавить вложение.</p>
     {% endif %}
     {% if can_upload_attachment %}

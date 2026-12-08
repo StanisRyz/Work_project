@@ -36,19 +36,16 @@
             : 'Корректирующие мероприятия не назначены.';
     }
 
-    function add(id, title, snippet, status) {
+    function add(id, title, status) {
         const button = document.createElement('button');
         const name = document.createElement('strong');
-        const excerpt = document.createElement('span');
         const meta = document.createElement('small');
         button.type = 'button';
         button.className = 'smk-master__choice';
         button.setAttribute('aria-controls', 'audit-findings audit-actions');
         name.textContent = title;
-        excerpt.className = 'smk-master__snippet';
-        excerpt.textContent = snippet.length > 140 ? `${snippet.slice(0, 140)}…` : snippet;
         meta.textContent = status;
-        button.append(name, excerpt, meta);
+        button.append(name, meta);
         choices.append(button);
         buttons.set(id, button);
         button.addEventListener('click', () => choose(id));
@@ -61,25 +58,17 @@
     });
     findings.forEach((row) => {
         const id = row.dataset.smkDetailFinding;
-        const state = row.querySelector('[data-smk-design-state]')?.dataset.smkDesignState;
-        const statement = row.querySelector('[data-smk-finding-text]');
-        const snippet = statement.textContent.trim();
-        if (snippet.length > 280) {
-            statement.classList.add('smk-master__long-finding');
-            statement.tabIndex = 0;
-            statement.setAttribute('role', 'region');
-            statement.setAttribute('aria-label', 'Полный текст несоответствия');
-        }
+        const pending = row.querySelectorAll('[data-smk-design-state="pending"]').length;
+        const cancelled = row.querySelectorAll('[data-smk-design-state="cancelled"]').length;
         add(
             id,
             `Несоответствие №${row.dataset.smkFindingNumber}`,
-            snippet,
-            state === 'pending' ? 'КМ в разработке'
-                : state === 'ready' ? 'КМ разработано' : `КМ: ${totals.get(id) || 0}`
+            `КМ: ${totals.get(id) || 0}${pending ? ` · в разработке: ${pending}` : ''}` +
+                (cancelled ? ` · отменено: ${cancelled}` : '')
         );
     });
     if (totals.has('') || !findings.length) {
-        add('', 'КМ без привязки', 'Общие для записи', `КМ: ${totals.get('') || 0}`);
+        add('', 'КМ без привязки', `КМ: ${totals.get('') || 0}`);
     }
 
     document.querySelector('a[href="#audit-findings"]')?.addEventListener('click', () => {

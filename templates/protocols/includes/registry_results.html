@@ -8,20 +8,22 @@ while the protocol is in one.
 {% if rows %}
 <section class="table-card act-table-card">
     <table class="data-table protocol-table">
-        <thead><tr><th scope="col">№</th><th scope="col">Тип протокола</th><th scope="col">Тема</th><th scope="col">Автор</th><th scope="col">Дата создания</th><th scope="col">Статус</th><th scope="col">Согласование</th></tr></thead>
+        <thead><tr><th scope="col"><span class="protocol-table__number-heading">№</span><span class="protocol-table__compact-heading">Протокол</span></th><th scope="col">Тип протокола</th><th scope="col">Тема</th><th scope="col">Автор</th><th scope="col">Дата создания</th><th scope="col">Статус</th><th scope="col">Согласование</th></tr></thead>
         <tbody>
         {% for row in rows %}
             {% with protocol=row.protocol %}
             <tr data-protocol-row="{{ protocol.pk }}" data-row-url="{% url 'protocols:detail' protocol.pk %}">
-                <td><a class="table-link" data-protocol-number href="{% url 'protocols:detail' protocol.pk %}">№{{ protocol.number }}</a></td>
-                <td data-protocol-type class="user-text">{{ protocol.protocol_type.name }}</td>
+                <td><a class="table-link" data-protocol-number href="{% url 'protocols:detail' protocol.pk %}">№{{ protocol.number }}</a><span class="protocol-table__compact-type user-text text-clamp-2" title="{{ protocol.protocol_type.name }}">{{ protocol.protocol_type.name }}</span></td>
+                <td data-protocol-type><span class="user-text text-clamp-2" title="{{ protocol.protocol_type.name }}">{{ protocol.protocol_type.name }}</span></td>
                 <td class="protocol-table__subject">
                     <span data-protocol-subject class="user-text text-clamp-2"{% if row.subject %} title="{{ row.subject }}"{% endif %}>{{ row.subject|default:'—' }}</span>
                     <button class="protocol-preview-trigger" type="button" data-protocol-preview hidden
                             aria-controls="protocol-preview" aria-expanded="false"
                             aria-label="Быстрый просмотр {{ protocol.protocol_type.name }} №{{ protocol.number }}">Быстрый просмотр</button>
                 </td>
-                <td data-protocol-author class="user-text">{{ protocol.author.get_full_name|default:protocol.author.username }}</td>
+                {% with author=protocol.author.get_full_name|default:protocol.author.username %}
+                <td data-protocol-author><span class="user-text text-clamp-2" title="{{ author }}">{{ author }}</span></td>
+                {% endwith %}
                 <td data-protocol-date>{{ protocol.created_at|date:'d.m.Y' }}</td>
                 <td><span data-protocol-status class="act-badge act-badge--status protocol-status--{{ protocol.status|lower }}">{{ protocol.get_status_display }}</span></td>
                 <td>

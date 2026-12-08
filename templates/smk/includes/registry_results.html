@@ -1,49 +1,17 @@
-{% comment %}
-The registry rows for one tab.
-
-«Задач» and «Статус» both come from `build_smk_list_state()`: the count is an
-annotation, so the table stays one database read however long it gets, and so
-are the two counts «Статус» is decided by — «В работе», «Выполнено» or
-«Архивировано», answered by the same `describe_smk_state()` the record's own
-page asks, so the two can never disagree.
-
-«Срок выполнения» is the nearest задача that is still open, and the arrow beside
-it expands the record's мероприятия. Both are read from one prefetch of the same
-tasks, so they can never name different work and neither costs a query per row.
-
-Ordering is the model's own `-created_at, -pk`, like every other registry in the
-project; no list here offers column sorting. One click anywhere on the row opens
-the record — `data-row-url` and `static/js/clickable_rows.js`, exactly as every
-other registry does it. The arrow is a `<button>`, which that script already
-treats as a control of its own, so expanding a row never navigates away from the
-list.
-
-The columns are declared once in the `<colgroup>` and the table is laid out
-`fixed`. That is not cosmetic: under the default `auto` layout every cell's
-content votes on how wide its column is, and the expanded row — one cell
-spanning all seven columns, holding задача wording that can be arbitrarily long
-— outvoted the header row the moment it appeared, which is why opening a record
-used to shuffle every column sideways. A fixed layout reads the widths here and
-nowhere else, so opening and closing a record moves nothing.
-{% endcomment %}
+{% load registry %}
 {% if sources %}
 <section class="table-card act-table-card">
     <table class="data-table smk-table">
         <colgroup><col class="smk-table__number"><col class="smk-table__origin"><col class="smk-table__date"><col class="smk-table__department"><col class="smk-table__count"><col class="smk-table__due"><col class="smk-table__status"></colgroup>
-        <thead><tr><th>№</th><th>Тип аудита</th><th>Дата аудита</th><th>Отдел</th><th>Выполнено</th><th>Срок выполнения</th><th>Статус</th></tr></thead>
+        <thead><tr><th scope="col">№</th><th scope="col">Тип аудита</th><th scope="col">Дата аудита</th><th scope="col">Отдел</th><th scope="col">Выполнено</th><th scope="col">Срок выполнения</th><th scope="col">Статус</th></tr></thead>
         <tbody>
         {% for row in sources %}
             <tr data-row-url="{% url 'smk:detail' row.source.pk %}">
-                <td><a class="table-link" href="{% url 'smk:detail' row.source.pk %}">{{ row.source.label }}</a></td>
-                <td>{{ row.source.get_origin_display }}</td>
-                <td>{{ row.source.audit_date|date:'d.m.Y'|default:'—' }}</td>
+                <td><a class="table-link registry-cell-clamp" href="{% url 'smk:detail' row.source.pk %}">{{ row.source.label }}</a></td>
+                <td><span class="registry-cell-clamp">{{ row.source.get_origin_display }}</span></td>
+                <td><span class="registry-cell-clamp">{{ row.source.audit_date|date:'d.m.Y'|default:'—' }}</span></td>
                 {# Empty on a record written before «Отделение» existed, until the отдел СМК fills it in. #}
-                <td class="user-text smk-cell--clipped" title="{{ row.source.department|default:'' }}">{{ row.source.department|default:'—' }}</td>
-                {% comment %}
-                «3 из 5»: completed against completed-or-open, so a withdrawn
-                задача counts as neither — the same two numbers «Выполнено» as
-                a state is decided by.
-                {% endcomment %}
+                <td class="user-text smk-cell--clipped" title="{{ row.source.department|default:'' }}"><span class="registry-cell-clamp">{{ row.source.department|default:'—' }}</span></td>
                 <td>
                     {% if row.progress.total %}
                         <span class="smk-progress" title="Выполнено задач: {{ row.progress.done }} из {{ row.progress.total }}">
@@ -59,51 +27,38 @@ nowhere else, so opening and closing a record moves nothing.
                         {% else %}
                             <span class="smk-deadline__none">—</span>
                         {% endif %}
-                        {% comment %}
-                        Offered only when there is something to expand: a record
-                        whose tasks were all withdrawn has an empty list, and an
-                        arrow that opens nothing is worse than no arrow.
-                        {% endcomment %}
                         {% if row.tasks %}
-                            <button class="smk-deadline__toggle" type="button" data-smk-tasks-toggle="{{ row.source.pk }}" aria-expanded="false" aria-controls="smk-tasks-{{ row.source.pk }}" aria-label="Показать мероприятия аудита" title="Мероприятия аудита">
+                            <button class="smk-deadline__toggle" type="button" data-smk-tasks-toggle aria-expanded="false" aria-controls="smk-tasks-{{ row.source.pk }}" aria-label="Мероприятия аудита {{ row.source.label }}" title="Мероприятия аудита" hidden>
                                 <svg class="ui-icon smk-deadline__chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/></svg>
                             </button>
+                            <noscript><a class="table-link" href="{% url 'smk:detail' row.source.pk %}?tab=activities" aria-label="Мероприятия аудита {{ row.source.label }}">Задачи</a></noscript>
                         {% endif %}
                     </div>
                 </td>
                 {# `describe_smk_state()`: «В работе», «Выполнено» or «Архивировано». #}
-                <td><span class="status-badge status-badge--{{ row.state.code }}">{{ row.state.label }}</span></td>
+                <td><span class="status-badge status-badge--{{ row.state.code }}" title="{{ row.state.label }}"><span class="registry-cell-clamp">{{ row.state.label }}</span></span></td>
             </tr>
             {% if row.tasks %}
-                {% comment %}
-                The expanded мероприятия, as a row of the table rather than a
-                popup: `.act-table-card` scrolls inside itself, so anything
-                absolutely positioned would be clipped at the bottom of the
-                list, and a block inside the «Срок» cell would widen that
-                column. A full-width row is neither. It carries no
-                `data-row-url`, so clicking inside it opens nothing.
-                {% endcomment %}
+                {% comment %}A full-width sibling row keeps the audit columns fixed on expansion.{% endcomment %}
                 <tr class="smk-tasks-row" id="smk-tasks-{{ row.source.pk }}" hidden>
                     <td colspan="7">
-                        <ul class="smk-tasks">
-                            {% for task in row.tasks %}
-                                {% comment %}
-                                One задача per row, in the same three parts and
-                                the same order the «Исполнители» block of a
-                                задача uses: the wording takes the space that is
-                                left and truncates with the full text on its
-                                `title`, while the срок and the статус keep their
-                                own width. The row is styled as its own card for
-                                the same reason that one is — a list of них reads
-                                as a list rather than as more table.
-                                {% endcomment %}
-                                <li>
-                                    <a class="smk-tasks__text" href="{% url 'tasks:detail' task.pk %}" title="{{ task.task_text }}">{{ task.task_text }}</a>
-                                    <span class="smk-tasks__due {% if not task.status.is_final and task.due_date < today %}due-date due-date--overdue{% else %}due-date{% endif %}">{{ task.due_date|date:'d.m.Y' }}</span>
-                                    <span class="smk-tasks__status">{{ task.status }}</span>
-                                </li>
-                            {% endfor %}
-                        </ul>
+                        <div class="smk-tasks-panel">
+                            <h2 class="smk-tasks-panel__title">Мероприятия аудита</h2>
+                            <ul class="smk-tasks">
+                                {% for task in row.tasks %}
+                                    <li>
+                                        <a class="smk-tasks__text user-text text-ellipsis registry-cell-clamp" href="{% url 'tasks:detail' task.pk %}" title="{{ task.task_text }}">{{ task.task_text }}</a>
+                                        <span class="smk-tasks__due">
+                                            <time class="due-date{% if not task.status.is_final and task.due_date < today %} due-date--overdue{% endif %}" datetime="{{ task.due_date|date:'Y-m-d' }}">{{ task.due_date|date:'d.m.Y' }}</time>
+                                            {% if not task.status.is_final and task.due_date < today %}
+                                                <small class="smk-tasks__due-hint due-date__hint due-date__hint--overdue">{{ task.due_date|due_hint:today }}</small>
+                                            {% endif %}
+                                        </span>
+                                        <span class="smk-tasks__status" title="{{ task.status }}"><span class="registry-cell-clamp">{{ task.status }}</span></span>
+                                    </li>
+                                {% endfor %}
+                            </ul>
+                        </div>
                     </td>
                 </tr>
             {% endif %}
@@ -112,5 +67,11 @@ nowhere else, so opening and closing a record moves nothing.
     </table>
 </section>
 {% else %}
-    {% include 'acts/includes/empty_state.html' with title='Записи СМК не найдены' message='Создайте запись СМК или выберите другую вкладку.' %}
+    {% if has_filters %}
+        {% include 'acts/includes/empty_state.html' with title='Записи СМК не найдены' message='Измените или сбросьте фильтры.' %}
+    {% elif can_create and tab == 'work' %}
+        {% include 'acts/includes/empty_state.html' with title='Записи СМК не найдены' message='Создайте запись СМК или выберите другую вкладку.' %}
+    {% else %}
+        {% include 'acts/includes/empty_state.html' with title='Записи СМК не найдены' message='Выберите другую вкладку.' %}
+    {% endif %}
 {% endif %}

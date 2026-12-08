@@ -75,10 +75,10 @@
                         <h3>Продолжить по маршруту</h3>
                         <ul>{% for next in related %}<li><a href="{% url 'guide:scenario' next.slug %}{{ filter_query }}">{{ next.title }}</a></li>{% endfor %}</ul>
                     {% endif %}
-                    {% if scenario.live %}
+                    {% if show_work_section_link %}
                         <div class="guide-live">
                             <strong>Рабочий раздел</strong>
-                            <p><a href="{% url scenario.live.url %}">{{ scenario.live.label }}</a>. Доступ и действия зависят от ваших прав.</p>
+                            <p><a href="{% url scenario.live.url %}">{{ scenario.live.label }}</a></p>
                         </div>
                     {% endif %}
                 </section>

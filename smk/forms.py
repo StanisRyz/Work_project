@@ -11,13 +11,14 @@ Every existing finding and measure carries its primary key through the form in
 a hidden `-id` field. That identity is what lets `update_smk_source()` compare
 a мероприятие with itself before and after the edit and regenerate only the
 tasks that really changed — row order alone would not survive a row being added
-or removed above it. Ids are resolved against the record being edited, so a
-foreign or stale one is simply read as a new row.
+or removed above it. Ids are resolved against the record being edited; a foreign or stale id
+requires a fresh copy of the form.
 
 Nothing here writes to the database, and nothing here decides permissions.
 """
 
 from datetime import date
+from itertools import zip_longest
 from uuid import UUID, uuid4
 
 from django import forms
@@ -26,7 +27,7 @@ from django.contrib.auth.models import User
 
 from accounts.models import Department
 
-from .models import SmkSource
+from .models import SmkActionDesign, SmkSource
 
 
 # An audit record, not a bulk import: this cap only stops an absurd or forged
@@ -44,6 +45,8 @@ class SmkSourceForm:
     development task already exists.
     """
 
+    finding_limit = MAX_ROWS
+
     def __init__(self, data=None, instance=None):
         self.data = data
         self.instance = instance
@@ -56,7 +59,6 @@ class SmkSourceForm:
             data.get('source_version', '') if self.is_bound
             else instance.updated_at.isoformat() if instance else ''
         )
-        self.delegated_findings = {}
         self.origin = ''
         self.origin_error = ''
         self.audit_date = ''
@@ -65,6 +67,7 @@ class SmkSourceForm:
         self.department_error = ''
         self.non_conformity_rows = []
         self.action_rows = []
+        self.action_limit = MAX_ROWS
         if not self.is_bound:
             if instance is not None:
                 self._load_instance(instance)
@@ -93,57 +96,52 @@ class SmkSourceForm:
         # exactly the correction this field is filled in by: the page then
         # asks for it like any other required answer.
         self.department = str(source.department_id or '')
+        designs = self._designs()
+        protected = {design.finding_id for design in designs}
         positions = {}
-        for index, finding in enumerate(
-            source.current_non_conformities.select_related('design_task__individual_assignee')
-        ):
+        for index, finding in enumerate(source.current_non_conformities):
             positions[finding.pk] = index
-            self.non_conformity_rows.append(
-                {
-                    'index': index,
-                    'id': str(finding.pk),
-                    'text': finding.text,
-                    'design_task': getattr(finding, 'design_task', None),
-                    'errors': {},
-                }
-            )
+            self.non_conformity_rows.append({
+                'index': index, 'id': str(finding.pk), 'text': finding.text,
+                'locked': finding.pk in protected, 'errors': {},
+            })
         if not self.non_conformity_rows:
             self.non_conformity_rows.append(self._empty_non_conformity_row(0))
-        actions = source.current_actions.filter(non_conformity__design_task__isnull=True).prefetch_related('assignees__user__userprofile')
-        for index, action in enumerate(actions):
+
+        rows = []
+        actions = source.current_actions.filter(design__isnull=True).prefetch_related('assignees__user__userprofile')
+        for action in actions:
             position = positions.get(action.non_conformity_id)
-            self.action_rows.append(
-                {
-                    'index': index,
-                    # The measure's own identity, carried through the form so a
-                    # correction can tell «это же мероприятие» from «новое».
-                    'id': str(action.pk),
-                    'text': action.task_text,
-                    'due_date': action.due_date.isoformat(),
-                    'non_conformity': '' if position is None else str(position),
-                    'split_for_assignees': action.split_for_assignees,
-                    # Strings, because the option partials compare against
-                    # `pk|stringformat:'s'` — the same values a POST carries.
-                    # The department is each исполнитель's own, so a measure
-                    # whose people have since moved still redisplays them.
-                    'assignees': [
-                        {
-                            'user': str(item.user_id),
-                            'department': str(
-                                getattr(
-                                    getattr(item.user, 'userprofile', None),
-                                    'department_id', '',
-                                ) or ''
-                            ),
-                        }
-                        for item in action.assignees.all()
-                    ]
-                    or [{'user': '', 'department': ''}],
-                    'errors': {},
-                }
-            )
+            rows.append((action.display_order, {
+                'id': str(action.pk),
+                'text': action.task_text,
+                'due_date': action.due_date.isoformat(),
+                'non_conformity': '' if position is None else str(position),
+                'split_for_assignees': action.split_for_assignees,
+                'assignees': [
+                    {
+                        'user': str(item.user_id),
+                        'department': str(getattr(getattr(item.user, 'userprofile', None), 'department_id', '') or ''),
+                    }
+                    for item in action.assignees.all()
+                ] or [{'user': '', 'department': ''}],
+                'errors': {},
+            }))
+        rows.extend((design.display_order, {
+            'design_id': str(design.pk), 'design_task': design.task, 'result': design.result,
+            'non_conformity': str(positions[design.finding_id]), 'errors': {},
+        }) for design in designs)
+        self.action_limit = max(MAX_ROWS, len(rows))
+        self.action_rows = [dict(row, index=index) for index, (_, row) in enumerate(sorted(rows, key=lambda pair: pair[0]))]
         if not self.action_rows:
             self.action_rows.append(self._empty_action_row(0))
+
+    def _designs(self):
+        if self.instance is None:
+            return []
+        return list(SmkActionDesign.objects.filter(finding__source=self.instance).select_related(
+            'finding', 'result', 'task__status', 'task__individual_assignee',
+        ))
 
     @staticmethod
     def _empty_non_conformity_row(index):
@@ -185,29 +183,21 @@ class SmkSourceForm:
                 is_active=True, userprofile__is_active=True
             ).select_related('userprofile')
         }
-        # The rows the record being corrected currently has. A submitted `-id`
-        # counts only if it is one of these: a foreign, deleted or already
-        # superseded key is read as a new row rather than accepted as identity,
-        # so a forged POST can never attach itself to somebody else's record.
         self._known_non_conformity_ids = set()
         self._known_action_ids = set()
-        self._protected_action_ids = set()
+        self._known_designs = {design.pk: design for design in self._designs()}
+        self._protected_findings = {design.finding_id: design.finding for design in self._known_designs.values()}
         if self.instance is not None:
-            self._known_non_conformity_ids = set(
-                self.instance.current_non_conformities.values_list('pk', flat=True)
-            )
-            for action_id, design_task_id in self.instance.current_actions.values_list(
-                'pk', 'non_conformity__design_task__pk',
-            ):
-                if design_task_id is None:
-                    self._known_action_ids.add(action_id)
-                else:
-                    self._protected_action_ids.add(action_id)
-            self.delegated_findings = {
-                finding.pk: finding
-                for finding in self.instance.current_non_conformities.filter(design_task__isnull=False)
-                .select_related('design_task__individual_assignee')
-            }
+            self._known_non_conformity_ids = set(self.instance.current_non_conformities.values_list('pk', flat=True))
+            self._known_action_ids = set(self.instance.current_actions.filter(design__isnull=True).values_list('pk', flat=True))
+            # Before the migration, design assignments occupied finding rows.
+            # A larger legacy record remains editable within its existing size.
+            self.action_limit = max(MAX_ROWS, len(self._known_action_ids) + len(self._known_designs))
+        if any(
+            key.startswith('nonconformities-') and key.endswith('-delegate') and '1' in self._getlist(key)
+            for key in self.data
+        ):
+            self.non_field_errors.append('Поручение на разработку перенесено в строку КМ. Откройте форму заново.')
 
         origin = self._clean_origin()
         audit_date = self._clean_audit_date()
@@ -218,7 +208,7 @@ class SmkSourceForm:
         non_conformities = self._clean_non_conformities()
         actions = self._clean_actions(non_conformities)
         submission_key = None
-        if self.instance is None and any(row['design_author'] for row in non_conformities):
+        if self.instance is None and (self.submission_key or any(row.get('design_author') for row in actions)):
             try:
                 submission_key = UUID(self.submission_key)
             except ValueError:
@@ -276,186 +266,153 @@ class SmkSourceForm:
         return department
 
     def _clean_non_conformities(self):
-        """At least one finding: an audit record with none states nothing.
-
-        Also records, in `self._kept_non_conformities`, which submitted row
-        became which position in the kept list. A measure names a finding by
-        its row on screen, and blank rows are dropped here — so without that
-        map «мероприятие №2 отвечает на несоответствие №2» would silently point
-        at the wrong finding.
-        """
         cleaned = []
         self._kept_non_conformities = {}
-        seen_delegated = set()
+        seen = set()
         for index in range(self._count('nonconformities')):
             prefix = f'nonconformities-{index}'
             row = {
                 'index': index,
                 'id': self.data.get(f'{prefix}-id', '').strip(),
                 'text': self.data.get(f'{prefix}-text', '').strip(),
-                'delegate': self.data.get(f'{prefix}-delegate') == '1',
-                'author': self.data.get(f'{prefix}-design_author', '').strip(),
-                'author_department': self.data.get(f'{prefix}-design_department', '').strip(),
                 'errors': {},
             }
-            finding_id = self._known_id(row['id'], self._known_non_conformity_ids)
-            existing = self.delegated_findings.get(finding_id)
-            author = None
-            if existing:
-                row['design_task'] = existing.design_task
-                if (
-                    row['text'] != existing.text or row['delegate']
-                    or row['author'] or row['author_department'] or finding_id in seen_delegated
-                ):
+            finding_id = self._read_id(row['id'], self._known_non_conformity_ids, seen, row)
+            protected = self._protected_findings.get(finding_id)
+            if protected:
+                row['locked'] = True
+                if row['text'] != protected.text:
                     row['errors']['text'] = 'Несоответствие с назначенной разработкой изменить нельзя.'
-                    row['text'] = existing.text
-                seen_delegated.add(finding_id)
-            elif row['delegate']:
-                if not row['text']:
-                    row['errors']['text'] = 'Опишите несоответствие для разработки КМ.'
-                author = self._user(row['author'])
-                department = self._department(row['author_department'])
-                if finding_id is not None:
-                    row['errors']['author'] = 'Разработку КМ можно назначить только для нового несоответствия.'
-                elif author is None or department is None or author.userprofile.department_id != department.pk:
-                    row['errors']['author'] = 'Выберите активного сотрудника в указанном подразделении.'
+                    row['text'] = protected.text
             self.non_conformity_rows.append(row)
             if row['text']:
                 self._kept_non_conformities[index] = len(cleaned)
-                cleaned.append({
-                    'id': finding_id,
-                    'text': row['text'],
-                    'design_author': author,
-                    'delegated': bool(existing or row['delegate']),
-                })
-        if seen_delegated != self.delegated_findings.keys():
+                cleaned.append({'id': finding_id, 'text': row['text']})
+        if not self._protected_findings.keys() <= seen:
             self.non_field_errors.append('Несоответствие с назначенной разработкой удалить нельзя. Обновите страницу.')
         if not self.non_conformity_rows:
             self.non_conformity_rows.append(self._empty_non_conformity_row(0))
         if not cleaned:
-            self.non_conformity_rows[0]['errors']['text'] = (
-                'Добавьте хотя бы одно выявленное несоответствие.'
-            )
+            self.non_conformity_rows[0]['errors']['text'] = 'Добавьте хотя бы одно выявленное несоответствие.'
         return cleaned
 
     def _clean_actions(self, non_conformities):
         cleaned = []
-        has_delegated = any(row['delegated'] for row in non_conformities)
-        all_delegated = bool(non_conformities) and all(row['delegated'] for row in non_conformities)
+        seen_actions = set()
+        seen_designs = set()
         for index in range(self._count('actions')):
             prefix = f'actions-{index}'
-            assignee_users = self._getlist(f'{prefix}-assignees')
-            assignee_departments = self._getlist(f'{prefix}-assignee_departments')
+            users = self._getlist(f'{prefix}-assignees')
+            departments = self._getlist(f'{prefix}-assignee_departments')
+            mode = self.data.get(f'{prefix}-delegate', '')
             row = {
                 'index': index,
-                # Identity, not data: the row the record already holds, so an
-                # unchanged мероприятие keeps the task its исполнитель has.
                 'id': self.data.get(f'{prefix}-id', '').strip(),
+                'design_id': self.data.get(f'{prefix}-design_id', '').strip(),
+                'delegate': mode == '1',
+                'author': self.data.get(f'{prefix}-design_author', '').strip(),
+                'author_department': self.data.get(f'{prefix}-design_department', '').strip(),
                 'text': self.data.get(f'{prefix}-text', '').strip(),
                 'due_date': self.data.get(f'{prefix}-due_date', '').strip(),
-                # The finding this measure answers, as the row index on screen.
-                # Optional: a measure that answers several findings, or the
-                # record as a whole, simply names none.
                 'non_conformity': self.data.get(f'{prefix}-non_conformity', '').strip(),
-                # Presentation only at this point — whether splitting means
-                # anything depends on how many исполнителя survive validation,
-                # so the answer is normalized against them below.
                 'split_for_assignees': bool(self.data.get(f'{prefix}-split_for_assignees')),
                 'assignees': [
                     {'user': user, 'department': department}
-                    for user, department in zip(assignee_users, assignee_departments)
+                    for user, department in zip_longest(users, departments, fillvalue='')
                 ],
                 'errors': {},
             }
             self.action_rows.append(row)
-            if has_delegated and not any((
-                row['id'], row['text'], row['due_date'], row['non_conformity'],
-                row['split_for_assignees'], any(assignee_users), any(assignee_departments),
-            )):
+            manual = any((row['text'], row['due_date'], row['split_for_assignees'], any(users), any(departments)))
+            if not any((manual, row['id'], row['design_id'], mode, row['author'], row['author_department'])):
                 continue
-            if self._known_id(row['id'], self._protected_action_ids) is not None:
-                row['errors']['text'] = 'Разработанное мероприятие нельзя изменить в форме записи СМК.'
-            elif not row['text']:
-                row['errors']['text'] = 'Укажите корректирующее мероприятие.'
-            # Resolved against the findings *this request* kept, so a link can
-            # never survive the row it pointed at being emptied.
-            non_conformity = None
-            if row['non_conformity']:
-                try:
-                    non_conformity = self._kept_non_conformities[int(row['non_conformity'])]
-                    if non_conformities[non_conformity]['delegated']:
-                        row['errors']['non_conformity'] = 'Мероприятие для этого несоответствия разрабатывает назначенный сотрудник.'
-                except (KeyError, TypeError, ValueError):
-                    row['errors']['non_conformity'] = (
-                        'Выберите несоответствие из добавленных выше.'
-                    )
-            due_date = None
-            try:
-                due_date = date.fromisoformat(row['due_date'])
-            except (TypeError, ValueError):
-                row['errors']['due_date'] = 'Выберите срок.'
-            assignees = []
-            # The measure's department is the department of its first assignee,
-            # chosen right next to them and already checked against their
-            # profile below. Asking for it twice would only make it possible to
-            # state two different answers — the same rule `protocols.forms`
-            # settled on.
-            department = None
-            if len(assignee_users) != len(assignee_departments):
-                row['errors']['assignees'] = 'Для каждого исполнителя выберите подразделение.'
-            elif not assignee_users:
-                row['errors']['assignees'] = 'Выберите хотя бы одного исполнителя.'
-            else:
-                seen = set()
-                for user_value, department_value in zip(assignee_users, assignee_departments):
-                    assignee = self._user(user_value)
-                    assignee_department = self._department(department_value)
-                    if assignee is None:
-                        row['errors']['assignees'] = 'Выберите активных сотрудников.'
-                        continue
-                    if assignee.pk in seen:
-                        row['errors']['assignees'] = 'Исполнители не должны повторяться.'
-                        continue
-                    profile = getattr(assignee, 'userprofile', None)
-                    if (
-                        assignee_department is None
-                        or profile is None
-                        or profile.department_id != assignee_department.pk
-                    ):
-                        row['errors']['assignees'] = (
-                            'Исполнитель должен относиться к выбранному подразделению.'
-                        )
-                        continue
-                    seen.add(assignee.pk)
-                    assignees.append(assignee)
-                    if department is None:
-                        department = assignee_department
-            if row['errors']:
-                continue
-            cleaned.append(
-                {
-                    'id': self._known_id(row['id'], self._known_action_ids),
-                    'text': row['text'],
-                    'department': department,
-                    'due_date': due_date,
-                    # A position in `non_conformities`, or `None` — never a
-                    # primary key: a newly added finding does not exist yet.
-                    'non_conformity': non_conformity,
-                    # Stored normalized, exactly as `protocols/services.py`
-                    # normalizes its own: splitting a measure between one
-                    # исполнитель has no meaning, and an un-normalized answer
-                    # would make an unchanged measure look changed.
-                    'split_for_assignees': row['split_for_assignees'] and len(assignees) > 1,
-                    'assignees': assignees,
+            action_id = self._read_id(row['id'], self._known_action_ids, seen_actions, row)
+            design_id = self._read_id(row['design_id'], self._known_designs, seen_designs, row)
+            if mode not in ('', '1'):
+                row['errors']['identity'] = 'Выберите режим мероприятия заново.'
+            position = self._action_finding(row, required=bool(row['delegate'] or row['design_id']))
+            if design_id is not None:
+                design = self._known_designs[design_id]
+                row.update(design_task=design.task, result=design.result)
+                if (
+                    row['id'] or mode or manual or row['author'] or row['author_department']
+                    or position is None or non_conformities[position]['id'] != design.finding_id
+                ):
+                    row['errors']['identity'] = 'Выданное поручение нельзя изменить. Обновите страницу.'
+                entry = {'id': None, 'design_id': design_id, 'non_conformity': position}
+            elif row['delegate']:
+                if row['id'] or manual:
+                    row['errors']['identity'] = 'Для поручения выберите новую строку и оставьте поля исполнения пустыми.'
+                author = self._user(row['author'])
+                department = self._department(row['author_department'])
+                if author is None or department is None or author.userprofile.department_id != department.pk:
+                    row['errors']['author'] = 'Выберите активного сотрудника в указанном подразделении.'
+                entry = {
+                    'id': None, 'non_conformity': position, 'design_author': author, 'department': department,
                 }
-            )
+            else:
+                if row['author'] or row['author_department']:
+                    row['errors']['author'] = 'Отметьте разработку КМ или очистите поля разработчика.'
+                entry = self._clean_manual_action(row, users, departments, action_id, position)
+            if not row['errors']:
+                cleaned.append(entry)
+
+        if seen_designs != self._known_designs.keys():
+            self.non_field_errors.append('Выданное поручение нельзя удалить. Обновите страницу.')
         if not self.action_rows:
             self.action_rows.append(self._empty_action_row(0))
-        if not all_delegated and not cleaned and not any(row['errors'] for row in self.action_rows):
-            self.action_rows[0]['errors']['text'] = (
-                'Добавьте хотя бы одно корректирующее мероприятие.'
-            )
+        if not cleaned and not any(row['errors'] for row in self.action_rows):
+            self.action_rows[0]['errors']['text'] = 'Добавьте хотя бы одно корректирующее мероприятие.'
         return cleaned
+
+    def _action_finding(self, row, *, required):
+        value = row['non_conformity']
+        if value:
+            try:
+                return self._kept_non_conformities[int(value)]
+            except (KeyError, ValueError):
+                row['errors']['non_conformity'] = 'Выберите несоответствие из добавленных выше.'
+        elif required:
+            row['errors']['non_conformity'] = 'Выберите несоответствие для разработки КМ.'
+        return None
+
+    def _clean_manual_action(self, row, users, departments, action_id, position):
+        if not row['text']:
+            row['errors']['text'] = 'Укажите корректирующее мероприятие.'
+        due_date = None
+        try:
+            due_date = date.fromisoformat(row['due_date'])
+        except ValueError:
+            row['errors']['due_date'] = 'Выберите срок.'
+        assignees = []
+        department = None
+        if len(users) != len(departments):
+            row['errors']['assignees'] = 'Для каждого исполнителя выберите подразделение.'
+        elif not users:
+            row['errors']['assignees'] = 'Выберите хотя бы одного исполнителя.'
+        else:
+            seen = set()
+            for user_value, department_value in zip(users, departments):
+                assignee = self._user(user_value)
+                assignee_department = self._department(department_value)
+                if assignee is None:
+                    row['errors']['assignees'] = 'Выберите активных сотрудников.'
+                    continue
+                if assignee.pk in seen:
+                    row['errors']['assignees'] = 'Исполнители не должны повторяться.'
+                    continue
+                if assignee_department is None or assignee.userprofile.department_id != assignee_department.pk:
+                    row['errors']['assignees'] = 'Исполнитель должен относиться к выбранному подразделению.'
+                    continue
+                seen.add(assignee.pk)
+                assignees.append(assignee)
+                if department is None:
+                    department = assignee_department
+        return {
+            'id': action_id, 'text': row['text'], 'department': department, 'due_date': due_date,
+            'non_conformity': position, 'assignees': assignees,
+            'split_for_assignees': row['split_for_assignees'] and len(assignees) > 1,
+        }
 
     # ------------------------------------------------------------------ helpers
 
@@ -465,23 +422,22 @@ class SmkSourceForm:
         except (TypeError, ValueError):
             self.non_field_errors.append('Форма повреждена, обновите страницу.')
             return 0
-        if value < 0 or value > MAX_ROWS:
+        maximum = self.action_limit if block == 'actions' else MAX_ROWS
+        if value < 0 or value > maximum:
             self.non_field_errors.append('Превышено допустимое количество строк.')
             return 0
         return value
 
     @staticmethod
-    def _known_id(value, known):
-        """The submitted `-id` if the record really holds that row, else `None`.
-
-        `None` means «new row», which is what an added мероприятие, a creation
-        and a forged key all are. Identity is never taken on trust.
-        """
-        try:
-            pk = int(value)
-        except (TypeError, ValueError):
+    def _read_id(value, known, seen, row):
+        if not value:
             return None
-        return pk if pk in known else None
+        pk = int(value) if value.isascii() and value.isdecimal() and len(value) <= 19 else None
+        if pk not in known or pk in seen:
+            row['errors']['identity'] = 'Некорректная ссылка на строку. Обновите страницу.'
+            return None
+        seen.add(pk)
+        return pk
 
     def _department(self, value):
         try:

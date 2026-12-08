@@ -4,11 +4,12 @@
 {% block title %}СМК · Экосистема качества{% endblock %}
 
 {% block extra_head %}
-<link rel="stylesheet" href="{% static 'css/smk.css' %}?v=20261021-126">
-<link rel="stylesheet" href="{% static 'css/audit_workspaces.css' %}?v=1">
+<link rel="stylesheet" href="{% static 'css/smk.css' %}?v=20261208-density">
+<link rel="stylesheet" href="{% static 'css/registry-cell-clamp.css' %}?v=1">
+<link rel="stylesheet" href="{% static 'css/audit_workspaces.css' %}?v=1" media="(width &lt; 951px)">
 {% endblock %}
 
-{% block content_class %}page-container--fill{% endblock %}
+{% block content_class %}page-container--fill page-container--smk-registry{% endblock %}
 
 {% block content %}
 {% comment %}
@@ -24,12 +25,12 @@ employee sees what is ready to archive without opening each record.
 «Создать» is rendered only for the roles that may create, and the form re-checks
 that right anyway; the tabs and the table are open to every reader.
 {% endcomment %}
-<div class="audit-workspace">
-<div class="act-registry-toolbar" data-registry-memory="smk:{{ request.user.pk }}">
+<div class="audit-workspace fill-region smk-registry">
+<div class="act-registry-toolbar" data-registry-memory="smk:{{ request.user.pk }}" data-registry-preserve-history>
     <nav class="act-registry-tabs" aria-label="Область списка СМК">
-        <a class="act-registry-tabs__link{% if tab == 'work' %} act-registry-tabs__link--active{% endif %}" href="{% query_with tab='work' %}">Работа <span class="tab-count">{{ tab_counts.work }}</span></a>
-        <a class="act-registry-tabs__link{% if tab == 'completed' %} act-registry-tabs__link--active{% endif %}" href="{% query_with tab='completed' %}">Выполнено <span class="tab-count">{{ tab_counts.completed }}</span></a>
-        <a class="act-registry-tabs__link{% if tab == 'archive' %} act-registry-tabs__link--active{% endif %}" href="{% query_with tab='archive' %}">Архив <span class="tab-count">{{ tab_counts.archive }}</span></a>
+        <a class="act-registry-tabs__link{% if tab == 'work' %} act-registry-tabs__link--active{% endif %}"{% if tab == 'work' %} aria-current="page"{% endif %} href="{% query_with tab='work' %}">Работа <span class="tab-count">{{ tab_counts.work }}</span></a>
+        <a class="act-registry-tabs__link{% if tab == 'completed' %} act-registry-tabs__link--active{% endif %}"{% if tab == 'completed' %} aria-current="page"{% endif %} href="{% query_with tab='completed' %}">Выполнено <span class="tab-count">{{ tab_counts.completed }}</span></a>
+        <a class="act-registry-tabs__link{% if tab == 'archive' %} act-registry-tabs__link--active{% endif %}"{% if tab == 'archive' %} aria-current="page"{% endif %} href="{% query_with tab='archive' %}">Архив <span class="tab-count">{{ tab_counts.archive }}</span></a>
     </nav>
     {% if can_create %}
         <a class="link-button" href="{% url 'smk:create' %}"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Создать запись СМК</a>
@@ -50,7 +51,7 @@ under them, so a tab never promises rows the filter then hides.
     <label><span>Год аудита</span><select name="year"><option value="">Все</option>{% for year in year_options %}<option value="{{ year }}"{% if selected.year == year|stringformat:'s' %} selected{% endif %}>{{ year }}</option>{% endfor %}</select></label>
     <button class="link-button link-button--secondary" type="submit">Применить</button>
     <a class="link-button link-button--secondary" href="?tab={{ tab }}">Сбросить</a>
-    {% comment %}The list exactly as shown — tab, filters, search and order — as a spreadsheet.{% endcomment %}
+    {% comment %}Export the selected tab and filters as a spreadsheet.{% endcomment %}
     <a class="link-button link-button--secondary" href="{% query_with export='xlsx' %}" title="Выгрузить список в Excel" download>Excel</a>
 </form>
 
@@ -62,6 +63,5 @@ under them, so a tab never promises rows the filter then hides.
 {% endblock %}
 
 {% block scripts %}
-{# The arrow beside «Срок выполнения»; the row click itself is the shared script. #}
-<script src="{% static 'js/smk_registry.js' %}?v=20260910-1" defer></script>
+<script src="{% static 'js/smk_registry.js' %}?v=20261208-1" defer></script>
 {% endblock %}

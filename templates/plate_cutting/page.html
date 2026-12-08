@@ -15,9 +15,11 @@ Russian display formatting is done in JavaScript.
 Every class is namespaced under `.plate-cutting-module`.
 {% endcomment %}
 
+{% block content_class %}page-container--production{% endblock %}
+
 {% block content %}
 {% localize off %}
-<div class="plate-cutting-module audit-workspace service-workspace" data-plate-cutting data-hole-seconds="{{ hole_seconds }}"
+<div class="plate-cutting-module audit-workspace service-workspace production-workspace" data-plate-cutting data-hole-seconds="{{ hole_seconds }}"
      data-presets-url="{% url 'plate_cutting:preset_list' %}"
      data-preset-create-url="{% url 'plate_cutting:preset_create' %}"
      data-preset-delete-url-template="{% url 'plate_cutting:preset_delete' 0 %}"
@@ -108,8 +110,7 @@ Every class is namespaced under `.plate-cutting-module`.
                 The value and the actions beside it, not inside it: the bordered
                 `__time` box is the field and matches the inputs' height, while
                 «подтвердить»/«редактировать» is its own button to the right of it.
-                The details chevron stays with the value it explains, and the popup
-                stays anchored to the row.
+                The details chevron and breakdown stay with the value they explain.
                 {% endcomment %}
                 <div class="pcut-package__result">
                     <span class="pcut-package__result-label">Время пакета</span>
@@ -218,8 +219,9 @@ Every class is namespaced under `.plate-cutting-module`.
 {% block extra_head %}
 {% include 'includes/service_workspace_styles.html' %}
 <link rel="stylesheet" href="{% static 'css/plate_cutting.css' %}?v=20261205-1">
+<link rel="stylesheet" href="{% static 'css/production_workspace.css' %}?v=20261208-1">
 {% endblock %}
 
 {% block scripts %}
-<script src="{% static 'js/plate_cutting.js' %}?v=20261205-1"></script>
+<script src="{% static 'js/plate_cutting.js' %}?v=20261208-1"></script>
 {% endblock %}

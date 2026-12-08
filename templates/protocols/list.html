@@ -7,16 +7,17 @@
 <link rel="stylesheet" href="{% static 'css/protocols.css' %}?v=20261021-125">
 <link rel="stylesheet" href="{% static 'css/audit_workspaces.css' %}?v=1">
 <link rel="stylesheet" href="{% static 'css/protocol_workspace.css' %}?v=1">
+<link rel="stylesheet" href="{% static 'css/protocol_registry.css' %}">
 {% endblock %}
 
-{% block content_class %}page-container--fill{% endblock %}
+{% block content_class %}page-container--fill page-container--protocol-registry{% endblock %}
 
 {% block content %}
 {% comment %}
 The registry opens on its tabs, like Акты and Задачи. «В работе» is written
 against every live status, not only «Черновик».
 {% endcomment %}
-<div class="audit-workspace protocol-workspace">
+<div class="audit-workspace protocol-workspace protocol-list">
 <div class="act-registry-toolbar" data-registry-memory="protocols:{{ request.user.pk }}">
     <nav class="act-registry-tabs" aria-label="Область списка протоколов">
         <a class="act-registry-tabs__link{% if tab == 'work' %} act-registry-tabs__link--active{% endif %}" href="?tab=work"{% if tab == 'work' %} aria-current="page"{% endif %}>В работе <span class="tab-count">{{ tab_counts.work }}</span></a>

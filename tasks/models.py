@@ -169,9 +169,9 @@ class Task(models.Model):
         blank=True,
         verbose_name='Корректирующее мероприятие СМК',
     )
-    smk_design_finding = models.OneToOneField(
-        'smk.SmkNonConformity', on_delete=models.PROTECT, related_name='design_task',
-        null=True, blank=True, verbose_name='Несоответствие для разработки КМ',
+    smk_design = models.OneToOneField(
+        'smk.SmkActionDesign', on_delete=models.PROTECT, related_name='task',
+        null=True, blank=True, verbose_name='Поручение на разработку КМ',
     )
     # The report this task came out of. `PROTECT` like every other source
     # relation: a report a task hangs on must not be deletable out from under
@@ -513,10 +513,10 @@ class Task(models.Model):
             ),
             models.CheckConstraint(
                 condition=(
-                    Q(source_type='SMK_DESIGN', smk_design_finding__isnull=False)
-                    | (~Q(source_type='SMK_DESIGN') & Q(smk_design_finding__isnull=True))
+                    Q(source_type='SMK_DESIGN', smk_design__isnull=False)
+                    | (~Q(source_type='SMK_DESIGN') & Q(smk_design__isnull=True))
                 ),
-                name='task_smk_design_finding_matches_type',
+                name='task_smk_design_matches_type',
             ),
             # What the dropped one-to-one used to guarantee, now stated for the
             # shared mode alone: a decision has at most one task everybody
@@ -724,7 +724,7 @@ class Task(models.Model):
                  'protocol_action'),
             ),
             self.SourceType.SMK_DESIGN: (
-                ('smk_source', 'smk_design_finding', 'individual_assignee'),
+                ('smk_source', 'smk_design', 'individual_assignee'),
                 ('act', 'root_analysis', 'source_action', 'protocol',
                  'protocol_action', 'smk_action'),
             ),
@@ -757,15 +757,15 @@ class Task(models.Model):
         if self.source_type not in (self.SourceType.SMK, self.SourceType.SMK_DESIGN):
             forbidden = (*forbidden, 'smk_source', 'smk_action')
         if self.source_type != self.SourceType.SMK_DESIGN:
-            forbidden = (*forbidden, 'smk_design_finding')
+            forbidden = (*forbidden, 'smk_design')
         elif self.requires_attachment:
             errors['requires_attachment'] = 'Для разработки КМ требуется описание мероприятия.'
         if (
-            self.smk_design_finding_id is not None
+            self.smk_design_id is not None
             and self.smk_source_id is not None
-            and self.smk_design_finding.source_id != self.smk_source_id
+            and self.smk_design.finding.source_id != self.smk_source_id
         ):
-            errors['smk_design_finding'] = 'Несоответствие должно относиться к той же записи СМК.'
+            errors['smk_design'] = 'Поручение должно относиться к той же записи СМК.'
         # The same rule for the report relation, added once here rather than
         # restated in six `forbidden` tuples.
         if self.source_type != self.SourceType.BUG:

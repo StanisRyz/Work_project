@@ -1,0 +1,8 @@
+{% extends 'includes/public_service_status.html' %}
+{% block title %}Доступ ограничен{% endblock %}
+{% block error %}
+<p class="service-error__meta">Ошибка 403</p>
+<h1 id="error-title">Доступ ограничен</h1>
+<p>Система ограничила доступ к этой странице или действию.</p>
+<a class="link-button" href="{% url 'dashboard:home' %}">На главную</a>
+{% endblock %}

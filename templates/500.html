@@ -1,0 +1,8 @@
+{% extends 'includes/public_service_status.html' %}
+{% block title %}Ошибка системы{% endblock %}
+{% block error %}
+<p class="service-error__meta">Ошибка 500</p>
+<h1 id="error-title">Ошибка системы</h1>
+<p>Попробуйте открыть страницу чуть позже. Перед повторной отправкой формы проверьте, сохранились ли данные.</p>
+<a class="link-button" href="{% url 'dashboard:home' %}">Вернуться в систему</a>
+{% endblock %}

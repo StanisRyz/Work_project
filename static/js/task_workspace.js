@@ -4,6 +4,7 @@
         let previousFocus = null;
         let previousScroll = null;
         const collapsed = new Set();
+        const desktop = matchMedia('(min-width: 951px)');
         const rowFor = id => container.querySelector(`[data-task-row="${id}"]`);
 
         function show(id, focusPanel = false) {
@@ -67,9 +68,15 @@
             const group = event.target.closest('[data-task-group]');
             if (group) {
                 const expanded = group.getAttribute('aria-expanded') === 'true';
+                const list = group.closest('.task-rows');
+                const heading = group.closest('.task-date-group');
+                const headingTop = heading.getBoundingClientRect().top;
+                const pinned = expanded && desktop.matches
+                    && headingTop > group.closest('.task-date-section').getBoundingClientRect().top + 1;
                 if (expanded) collapsed.add(group.dataset.taskGroup);
                 else collapsed.delete(group.dataset.taskGroup);
                 installFragment();
+                if (pinned) list.scrollTop += heading.getBoundingClientRect().top - headingTop;
                 return;
             }
             const row = event.target.closest('[data-task-row]');
@@ -117,11 +124,13 @@
         const text = document.querySelector('[data-task-statement]');
         const toggle = document.querySelector('[data-task-expand]');
         if (!text || !toggle) return;
+        const desktop = window.matchMedia('(min-width: 1121px)');
+        const otherAssignees = document.querySelector('.task-detail-assignee-toggle');
         let expanded = false;
 
         function update() {
             const lineHeight = parseFloat(getComputedStyle(text).lineHeight);
-            const lengthy = text.scrollHeight > Math.ceil(lineHeight * 3);
+            const lengthy = !desktop.matches && text.scrollHeight > Math.ceil(lineHeight * 3);
             toggle.hidden = !lengthy;
             text.classList.toggle('task-statement-preview', lengthy && !expanded);
             text.classList.toggle('task-statement-full', lengthy && expanded);
@@ -131,6 +140,10 @@
             toggle.setAttribute('aria-expanded', String(lengthy && expanded));
             toggle.textContent = expanded ? 'Свернуть' : 'Показать полностью';
         }
+        function updateLayout() {
+            if (otherAssignees) otherAssignees.open = desktop.matches;
+            update();
+        }
         toggle.addEventListener('click', () => {
             expanded = !expanded;
             update();
@@ -138,7 +151,8 @@
             if (expanded && text.tabIndex === 0) text.focus({ preventScroll: true });
         });
         new ResizeObserver(update).observe(text);
-        update();
+        desktop.addEventListener('change', updateLayout);
+        updateLayout();
     }
 
     document.addEventListener('DOMContentLoaded', () => {

@@ -236,14 +236,12 @@ def reopen_task(task, user, reason):
     """
     reason = (reason or '').strip()
     started = time.monotonic()
+    is_design_result = task.source_type == Task.SourceType.SMK and hasattr(task.smk_action, 'design')
     with transaction.atomic():
-        if (
-            task.source_type == Task.SourceType.SMK and task.smk_action.non_conformity_id
-            and hasattr(task.smk_action.non_conformity, 'design_task')
-        ):
-            from smk.models import SmkSource
+        if is_design_result:
+            from smk.services import lock_smk_source
 
-            source = SmkSource.objects.select_for_update().get(pk=task.smk_source_id)
+            source = lock_smk_source(task.smk_source_id)
             if source.is_archived:
                 raise TaskWorkflowError('Задача по архивной записи СМК недоступна для возврата.')
         task = (
@@ -505,11 +503,12 @@ def create_protocol_action_task(
 # --------------------------------------------------------------------------
 
 
-def create_smk_design_task(finding, author, *, due_date, created_by):
+def create_smk_design_task(design, author, *, due_date, created_by):
+    finding = design.finding
     task = Task(
         source_type=Task.SourceType.SMK_DESIGN,
         smk_source=finding.source,
-        smk_design_finding=finding,
+        smk_design=design,
         individual_assignee=author,
         department=author.userprofile.department,
         task_text='Разработайте корректирующее мероприятие по несоответствию:\n' + finding.text,

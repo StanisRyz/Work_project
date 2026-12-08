@@ -1,0 +1,8 @@
+{% extends 'includes/public_service_status.html' %}
+{% block title %}Форма не отправлена{% endblock %}
+{% block error %}
+<p class="service-error__meta">Ошибка 403</p>
+<h1 id="error-title">Форма не отправлена</h1>
+<p>Откройте страницу с формой заново и повторите отправку.</p>
+<a class="link-button" href="{% url 'dashboard:home' %}">Вернуться в систему</a>
+{% endblock %}

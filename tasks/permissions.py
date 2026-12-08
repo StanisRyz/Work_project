@@ -167,7 +167,7 @@ def can_reopen_task(task, user):
         return False
     if (
         task.source_type == Task.SourceType.SMK and task.smk_source.is_archived
-        and task.smk_action.non_conformity_id and hasattr(task.smk_action.non_conformity, 'design_task')
+        and hasattr(task.smk_action, 'design')
     ):
         return False
     if is_act_admin(user):

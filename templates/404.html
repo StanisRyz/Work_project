@@ -1,0 +1,8 @@
+{% extends 'includes/public_service_status.html' %}
+{% block title %}Страница недоступна{% endblock %}
+{% block error %}
+<p class="service-error__meta">Ошибка 404</p>
+<h1 id="error-title">Страница недоступна</h1>
+<p>Проверьте адрес или откройте нужный раздел с главной страницы.</p>
+<a class="link-button" href="{% url 'dashboard:home' %}">На главную</a>
+{% endblock %}
