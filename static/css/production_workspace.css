@@ -1,0 +1,281 @@
+/* Desktop calculators and disposal use the shared registry palette and spacing. */
+@media (min-width: 1226px) {
+    .page-container--production {
+        --production-primary: var(--color-primary);
+        --production-primary-dark: var(--color-primary-dark);
+        --production-primary-soft: var(--color-primary-soft);
+        --production-primary-border: var(--color-primary-border);
+        --production-surface: var(--color-surface);
+        --production-surface-muted: var(--color-surface-muted);
+        --production-hover: var(--color-hover);
+        --production-text: var(--color-text);
+        --production-muted: var(--color-muted);
+        --production-border: var(--color-border);
+        --production-border-strong: var(--color-border-strong);
+        --production-focus-ring: var(--focus-ring);
+    }
+
+    .app-main:has(.production-workspace) { background: var(--color-navigation-bg); }
+
+    .production-workspace {
+        --color-primary: var(--production-primary);
+        --color-primary-dark: var(--production-primary-dark);
+        --color-primary-soft: var(--production-primary-soft);
+        --color-primary-border: var(--production-primary-border);
+        --color-surface: var(--production-surface);
+        --color-surface-muted: var(--production-surface-muted);
+        --color-hover: var(--production-hover);
+        --color-text: var(--production-text);
+        --color-muted: var(--production-muted);
+        --color-border: var(--production-border);
+        --color-border-strong: var(--production-border-strong);
+        --focus-ring: var(--production-focus-ring);
+        color: var(--color-text);
+    }
+
+    .production-workspace .service-workspace__title { font-weight: 600; }
+
+    .production-workspace .calc-layout { grid-template-columns: minmax(420px, 39%) minmax(0, 1fr); }
+
+    .production-workspace .calc-fields,
+    .production-workspace .pcut-fields { font-variant-numeric: tabular-nums; }
+
+    .production-workspace .calc-result__core {
+        border: 1px solid var(--color-border);
+        font-variant-numeric: tabular-nums;
+    }
+
+    .production-workspace .calc-user-result__total,
+    .production-workspace .pcut-total__metric--primary {
+        padding: 14px 16px;
+        border-color: var(--color-primary-border);
+        background: var(--color-primary-soft);
+    }
+
+    .production-workspace .calc-card .calc-user-result__total h3 {
+        margin-bottom: 4px;
+        color: var(--color-primary-dark);
+        text-transform: none;
+        letter-spacing: 0;
+    }
+
+    .production-workspace .calc-time,
+    .production-workspace.plate-cutting-module .pcut-total__value {
+        color: var(--color-primary-dark);
+        font-weight: 600;
+    }
+
+    .production-workspace .calc-time-breakdown { margin-top: 12px; }
+    .production-workspace .calc-developer-details { margin-top: 12px; }
+
+    .production-workspace.calculator-module .calc-journal-workspace {
+        display: grid;
+        gap: 12px;
+        padding: 0;
+        border: 0;
+        background: transparent;
+    }
+
+    .production-workspace :is(.calc-manual-entry, .calc-journal-content) {
+        min-width: 0;
+        padding: 16px 18px;
+        border: 1px solid var(--color-border);
+        border-radius: 14px;
+        background: var(--color-surface);
+    }
+
+    .production-workspace .calc-journal-heading h2 {
+        margin: 0;
+        font-size: var(--font-size-title);
+        font-weight: 600;
+    }
+
+    .production-workspace .calc-journal-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: flex-end;
+        gap: 8px 16px;
+        margin-bottom: 12px;
+    }
+
+    .production-workspace .calc-journal-toolbar .calc-journal-filters {
+        flex: 0 1 350px;
+        margin: 0;
+    }
+
+    .production-workspace .calc-journal-toolbar .calc-status {
+        min-height: 0;
+        margin: 0 0 5px;
+    }
+
+    .production-workspace .calc-manual-entry h3 {
+        color: var(--color-text);
+        font-weight: 600;
+        text-transform: none;
+        letter-spacing: 0;
+    }
+
+    .production-workspace .calc-manual-entry {
+        padding-block: 12px;
+    }
+
+    .production-workspace.calculator-module .calc-table {
+        table-layout: auto;
+        font-size: var(--font-size-sm);
+    }
+
+    .production-workspace.calculator-module .calc-table th {
+        vertical-align: middle;
+        font-weight: 600;
+        background: var(--color-surface-muted);
+    }
+
+    .production-workspace.calculator-module .calc-table :is(td, th) { padding-inline: 5px; }
+    .production-workspace.calculator-module .calc-table td { vertical-align: middle; }
+    .production-workspace.calculator-module .calc-table td:has(span.calc-employee) { text-align: left; }
+    .production-workspace.calculator-module span.calc-employee {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+        overflow: hidden;
+    }
+
+    .production-workspace.calculator-module .calc-production-input {
+        font-size: var(--font-size-sm);
+        padding-inline: 6px;
+    }
+
+    .production-workspace.calculator-module .calc-table .calc-one-c { max-width: 78px; }
+    .production-workspace.calculator-module .calc-table input.calc-employee { width: clamp(112px, 11vw, 160px); }
+    .production-workspace .calc-table .calc-col-compact .calc-production-input { max-width: 57px; }
+    .production-workspace .calc-row-actions { gap: 4px; }
+    .production-workspace .calc-row-actions .link-button { min-width: 32px; padding-inline: 7px; }
+
+    .production-workspace.plate-cutting-module .pcut-card__heading {
+        min-height: 40px;
+    }
+
+    .production-workspace.plate-cutting-module :is(h2, .pcut-package__head h3) { font-weight: 600; }
+    .production-workspace.plate-cutting-module .pcut-packages { margin-top: 0; gap: 12px; }
+    .production-workspace.plate-cutting-module .pcut-package__result-row { gap: 8px 12px; }
+
+    .production-workspace.plate-cutting-module .pcut-total__grid {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 12px 9px;
+    }
+
+    .production-workspace.plate-cutting-module .pcut-total__metric--primary {
+        grid-column: 1 / -1;
+        order: -1;
+    }
+    .production-workspace.plate-cutting-module .pcut-total__metric:not(.pcut-total__metric--primary) {
+        background: var(--color-surface);
+    }
+    .production-workspace.plate-cutting-module .pcut-set-quantity { align-self: center; }
+    .production-workspace.plate-cutting-module .pcut-total__label { display: block; }
+
+    .production-workspace.disposal-workspace .act-registry-toolbar {
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 6px 12px;
+    }
+
+    .production-workspace.disposal-workspace .act-registry-tabs { flex: 0 1 auto; }
+    .production-workspace.disposal-workspace .act-registry-tabs__link { white-space: nowrap; }
+    .production-workspace.disposal-workspace .act-registry-toolbar .audit-workspace__actions { margin-inline-start: auto; }
+    .production-workspace.disposal-workspace .act-registry-toolbar .link-button { margin-top: 0; }
+
+    .production-workspace.disposal-workspace .act-table-card { padding: 0 9px; }
+    .production-workspace.disposal-workspace .disposal-table :is(th,td) {
+        width: auto;
+        padding: 10px 8px;
+        vertical-align: middle;
+    }
+    .production-workspace.disposal-workspace .disposal-table th { font-weight: 600; }
+    .production-workspace .disposal-cell-text {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+        overflow: hidden;
+    }
+    .production-workspace.disposal-workspace .disposal-table :is(th,td).disposal-table__check {
+        width: auto;
+        text-align: center;
+    }
+
+    .production-workspace .disposal-col--check { width: 43px; }
+    .production-workspace .disposal-col--act { width: 140px; }
+    .production-workspace .disposal-col--date { width: 109px; }
+    .production-workspace .disposal-col--code { width: 87px; }
+    .production-workspace .disposal-col--type { width: 79px; }
+    .production-workspace .disposal-col--defect { width: 19%; }
+    .production-workspace .disposal-col--quantity { width: 94px; }
+    .production-workspace .disposal-col--record { width: 126px; }
+    .production-workspace .disposal-col--person { width: 13%; }
+
+    .production-workspace .disposal-table .table-link,
+    .production-workspace .disposal-date,
+    .production-workspace .disposal-review-table td:nth-child(3),
+    .production-workspace .disposal-review-table .table-link {
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+    }
+    .production-workspace .disposal-table .table-link,
+    .production-workspace .disposal-review-table .table-link { font-weight: 500; }
+
+    .production-workspace .disposal-date span {
+        display: block;
+        font-size: var(--font-size-sm);
+        color: var(--color-muted);
+    }
+    .production-workspace .disposal-review-card .disposal-review-table :is(th,td) {
+        padding: 11px 9px;
+        vertical-align: top;
+    }
+    .production-workspace .disposal-review-table__act { width: 153px; }
+    .production-workspace .disposal-review-table__date { width: 123px; }
+    .production-workspace .disposal-review-table__product { width: auto; }
+    .production-workspace .disposal-review-table__quantity { width: 87px; }
+    .production-workspace .disposal-review-table__note { width: 27%; }
+
+    .production-workspace .audit-workspace__side h2 { font-weight: 600; }
+    .production-workspace .audit-workspace__side .audit-workspace__actions { gap: 8px; }
+
+    .production-workspace .audit-workspace__split {
+        grid-template-columns: minmax(0, 1fr) minmax(312px, 27%);
+    }
+
+    .production-workspace .calc-developer-details dd { white-space: nowrap; }
+
+    .production-workspace.plate-cutting-module .pcut-package__result-row { flex-wrap: wrap; }
+    .production-workspace.plate-cutting-module .pcut-details-popup {
+        position: static;
+        flex: 0 0 100%;
+        max-width: none;
+        background: var(--color-surface-muted);
+        box-shadow: none;
+    }
+    .production-workspace.plate-cutting-module .pcut-details-popup__list {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        column-gap: 14px;
+    }
+    .production-workspace.plate-cutting-module .pcut-details-popup__list div { border: 0; }
+
+    .production-workspace.plate-cutting-module .pcut-preset__name {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+        overflow: hidden;
+        font-weight: 500;
+    }
+
+    .production-workspace.plate-cutting-module .pcut-package__result-label {
+        align-self: start;
+        padding-top: 6px;
+    }
+    .production-workspace .disposal-review-table th { overflow-wrap: normal; }
+}

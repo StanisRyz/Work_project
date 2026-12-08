@@ -15,6 +15,7 @@
     {% endif %}
     {# Page-specific stylesheets, so a module's CSS is not loaded everywhere. #}
     {% block extra_head %}{% endblock %}
+    <link rel="stylesheet" href="{% static 'css/service-desktop.css' %}?v=20261208-1">
     {% comment %}
     Last on purpose. `text.css` is the shared rule set for user-entered text —
     wrapping, containment and the table/card guarantees — and loading it after
@@ -32,7 +33,7 @@
             {% if active_page != 'dashboard' %}{% include 'includes/sidebar.html' %}{% endif %}
         {% endif %}
         <div class="app-main">
-            {% include 'includes/header.html' %}
+            {% block app_header %}{% include 'includes/header.html' %}{% endblock %}
             {% comment %}
             `content_class` is how a page asks for the one-screen treatment:
             a registry sets `page-container--fill`, and its list then grows
@@ -59,7 +60,7 @@
     <div class="toast-region" data-toast-region role="region" aria-label="Уведомления в реальном времени" aria-live="polite" aria-relevant="additions" aria-atomic="false"></div>
     {% include 'includes/confirm_modal.html' %}
     <script src="{% static 'js/app.js' %}?v=20261207-1"></script>
-    <script src="{% static 'js/confirm_modal.js' %}?v=20260904-1"></script>
+    <script src="{% static 'js/confirm_modal.js' %}?v=20261208-1"></script>
     {% comment %}
     The one attachment-upload pattern: on every `[data-attachment-upload]` form
     — акты, протоколы, задачи — choosing a file opens the confirmation modal

@@ -86,6 +86,7 @@
 
     const open = (button) => {
         trigger = button;
+        dialog.dataset.confirmContext = button.dataset.confirmContext || '';
         targetForm = button.dataset.confirmForm
             ? document.getElementById(button.dataset.confirmForm)
             : null;

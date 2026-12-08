@@ -1,14 +1,24 @@
 {% extends 'base.html' %}
+{% load static %}
+{% block app_header %}
+    {% if user.is_authenticated %}{{ block.super }}{% else %}
+        <div class="service-mobile-only">{{ block.super }}</div>
+    {% endif %}
+{% endblock %}
 
 {% block title %}Вход · Экосистема качества{% endblock %}
 
 {% block extra_head %}
-{% include 'includes/service_workspace_styles.html' %}
+{% include 'includes/service_workspace_styles.html' with service_desktop=True %}
 {% endblock %}
 
 {% block content %}
 <div class="auth-layout audit-workspace service-workspace service-auth{% if not user.is_authenticated %} service-auth--login{% endif %}">
     <section class="auth-panel" aria-labelledby="login-title">
+        {% if not user.is_authenticated %}<div class="service-brand service-desktop-only">
+            <img src="{% static 'images/quality-ecosystem-logo.png' %}" width="38" height="28" alt="">
+            <span>Экосистема качества</span>
+        </div>{% endif %}
         <h1 id="login-title">Вход в систему</h1>
 
         <form class="auth-form" method="post" data-login-form>

@@ -86,7 +86,13 @@ class GuidePageTests(TestCase):
         response = self.client.get(index, {'work': 'tasks', 'role': 'skl', 'q': 'вложения'})
         self.assertContains(response, 'Выполнить задачу')
         self.assertContains(self.client.get(index, {'q': 'zzzнесуществующий'}), 'Сценариев по выбранным условиям пока нет')
-        self.assertIn(self.client.get(reverse('admin:acts_actworkflowrouting_changelist')).status_code, (302, 403))
+        route = reverse('admin:acts_actworkflowrouting_changelist')
+        self.assertIn(self.client.get(route).status_code, (302, 403))
+        scenario = reverse('guide:scenario', args=['admin-named'])
+        self.assertNotContains(self.client.get(scenario, {'mode': 'text'}), f'href="{route}"')
+        administrator = User.objects.create_superuser('guide_administrator')
+        self.client.force_login(administrator)
+        self.assertContains(self.client.get(scenario, {'mode': 'text'}), f'href="{route}"')
 
     def test_sections_and_search_state_link_to_the_right_instructions(self):
         self.client.force_login(self.employee)
@@ -123,7 +129,7 @@ class GuidePageTests(TestCase):
         text = self.client.get(url, {'mode': 'text'})
         self.assertContains(text, 'Подтвердите назначение')
         self.assertContains(text, 'Ожидает разработки КМ')
-        self.assertContains(text, 'Доступ и действия зависят от ваших прав.')
+        self.assertContains(text, f'href="{reverse("smk:list")}"')
         self.assertNotContains(text, '/static/js/guide.js')
         self.assertNotContains(text, '/static/images/guide/')
         self.assertEqual(self.client.get(reverse('guide:scenario', args=['unknown'])).status_code, 404)

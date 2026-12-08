@@ -304,6 +304,25 @@ class SmkCorrectiveAction(models.Model):
         return f'{self.source}: {self.task_text[:60]}'
 
 
+class SmkActionDesign(models.Model):
+    """One assignment to design a corrective action for a finding."""
+
+    finding = models.ForeignKey(
+        SmkNonConformity, on_delete=models.PROTECT, related_name='action_designs',
+        verbose_name='Выявленное несоответствие',
+    )
+    display_order = models.PositiveIntegerField('Порядок отображения', default=0)
+    result = models.OneToOneField(
+        SmkCorrectiveAction, on_delete=models.PROTECT, related_name='design',
+        null=True, blank=True, verbose_name='Разработанное мероприятие',
+    )
+
+    class Meta:
+        ordering = ['display_order', 'pk']
+        verbose_name = 'Поручение на разработку КМ'
+        verbose_name_plural = 'Поручения на разработку КМ'
+
+
 class SmkActionAssignee(models.Model):
     """Who the measure is written on.
 

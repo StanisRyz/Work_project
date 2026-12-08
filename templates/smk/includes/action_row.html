@@ -1,91 +1,104 @@
-{% comment %}
-One корректирующее мероприятие. Unlike a protocol decision this becomes a real
-`tasks.Task` immediately — the record has no draft stage — so the row asks for
-everything the task needs: wording, срок and at least one исполнитель.
-
-There is no task-level «Подразделение» on purpose: the department of the real
-task is the one chosen next to its first исполнитель, exactly as the protocol
-editor settled it.
-{% endcomment %}
-<div class="protocol-line protocol-action-row" data-row>
-    {% comment %}
-    The measure's own identity while a record is being corrected. It is what
-    lets `update_smk_source()` compare this мероприятие with itself and leave
-    an unchanged one — and the задача somebody is already holding — alone;
-    row order could not, because rows are added and removed freely. Empty for a
-    new measure, and only honoured when the record really holds that row.
-    {% endcomment %}
-    <input type="hidden" name="actions-{{ row.index }}-id" value="{{ row.id }}">
-    <div class="protocol-action-row__head smk-editor__row-head">
+{% load people %}
+<div class="protocol-line protocol-action-row" data-row{% if row.design_task %} data-saved-design{% endif %}>
+    <div class="smk-editor__row-head">
         <strong>Мероприятие <span class="protocol-line__number"></span></strong>
-        <button class="protocol-remove-button" type="button" data-remove-row aria-label="Удалить мероприятие" title="Удалить мероприятие">×</button>
+        {% if not row.design_task %}<button class="protocol-remove-button" type="button" data-remove-row aria-label="Удалить мероприятие" title="Удалить мероприятие">×</button>{% endif %}
     </div>
-    {# The protocol decision's layout: the wording and «Срок» on one row. #}
-    <div class="protocol-action-row__statement">
-        <label>
-            <span class="smk-editor__label">Что необходимо сделать</span>
-            <textarea name="actions-{{ row.index }}-text" rows="2" placeholder="Что необходимо сделать">{{ row.text }}</textarea>
-            {% if row.errors.text %}<span class="field-error">{{ row.errors.text }}</span>{% endif %}
-        </label>
-        <label class="protocol-action-row__due">
-            <span>Срок</span>
-            <input type="date" name="actions-{{ row.index }}-due_date" value="{{ row.due_date }}" data-manual-required>
-            {% if row.errors.due_date %}<span class="field-error">{{ row.errors.due_date }}</span>{% endif %}
-        </label>
-    </div>
-    {% comment %}
-    Which finding this measure answers — optional, because one measure often
-    answers several at once. The options are the несоответствия added above,
-    rebuilt by `smk_form.js` as they are typed, added and removed; the value
-    is the row's position, since the findings have no ids until the record
-    is stored. The server resolves it against the rows *this* request kept.
-    {% endcomment %}
-    <div class="protocol-action-row__assignees">
-        <span class="protocol-action-row__caption">Несоответствие</span>
-        <label class="protocol-action-row__link">
-            <span class="visually-hidden-label">Связано с несоответствием</span>
-            <select name="actions-{{ row.index }}-non_conformity" data-non-conformity-select data-selected="{{ row.non_conformity }}">
-                <option value="">Не указано</option>
-                {% for finding in form.non_conformity_rows %}
-                    {% if finding.text and not finding.design_task and not finding.delegate %}
-                        {% with value=finding.index|stringformat:'s' %}
-                            <option value="{{ value }}"{% if row.non_conformity == value %} selected{% endif %}>№{{ forloop.counter }} — {{ finding.text|truncatechars:60 }}</option>
-                        {% endwith %}
-                    {% endif %}
-                {% endfor %}
-            </select>
-            {% if row.errors.non_conformity %}<span class="field-error">{{ row.errors.non_conformity }}</span>{% endif %}
-        </label>
-    </div>
-    <div class="protocol-action-row__assignees">
-        <span class="protocol-action-row__caption">Исполнители</span>
-        <div class="protocol-action-row__assignees-body">
-            <div class="protocol-assignee-list" data-assignee-list>
-                {% for assignee in row.assignees %}
-                    {% include 'smk/includes/assignee_row.html' with assignee=assignee action_index=row.index %}
-                {% empty %}
-                    {% include 'smk/includes/assignee_row.html' with assignee=empty_assignee action_index=row.index %}
-                {% endfor %}
+    {% if row.errors.identity %}<p class="field-error" role="alert">{{ row.errors.identity }}</p>{% endif %}
+    {% if row.design_task %}
+        <input type="hidden" name="actions-{{ row.index }}-design_id" value="{{ row.design_id }}">
+        <input type="hidden" name="actions-{{ row.index }}-non_conformity" value="{{ row.non_conformity }}" data-non-conformity-select>
+        <p class="smk-design-note">
+            {% if row.result %}КМ разработано{% elif row.design_task.status.code == 'CANCELLED' %}Разработка КМ отменена{% else %}Ожидает разработки КМ{% endif %}
+            · {{ row.design_task.individual_assignee|person_name }}
+            · <a class="table-link" href="{% url 'tasks:detail' row.design_task.pk %}">Задача №{{ row.design_task.pk }}</a>
+            {% if not row.result and row.design_task.status.code != 'CANCELLED' %}до {{ row.design_task.due_date|date:'d.m.Y' }}{% endif %}
+        </p>
+        {% if row.result %}<p class="smk-design-note user-text">{{ row.result.task_text }}</p>{% endif %}
+    {% else %}
+        <input type="hidden" name="actions-{{ row.index }}-id" value="{{ row.id }}">
+        {% if row.design_id %}<input type="hidden" name="actions-{{ row.index }}-design_id" value="{{ row.design_id }}">{% endif %}
+        {% if not row.id %}
+            <div class="smk-design-choice">
+                <label class="protocol-checkbox">
+                    <input type="checkbox" name="actions-{{ row.index }}-delegate" value="1" data-design-toggle{% if row.delegate %} checked{% endif %}>
+                    <span>Сотрудник самостоятельно разрабатывает КМ</span>
+                </label>
+                <div data-design-author>
+                    <div class="protocol-assignee-row" data-employee-pair>
+                        <label>
+                            <span>Подразделение разработчика</span>
+                            <select name="actions-{{ row.index }}-design_department" data-department-select>
+                                <option value="">Выберите подразделение</option>
+                                {% include 'includes/department_options.html' with selected=row.author_department %}
+                            </select>
+                        </label>
+                        <label>
+                            <span>Кто разработает КМ</span>
+                            <select name="actions-{{ row.index }}-design_author" data-employee-select>
+                                <option value="">Выберите сотрудника</option>
+                                {% include 'includes/employee_options.html' with selected=row.author %}
+                            </select>
+                        </label>
+                        <p class="protocol-pair-warning" data-pair-warning role="status" hidden></p>
+                    </div>
+                    <p class="smk-design-note">На разработку даётся 2 рабочих дня. Срок исполнения мероприятия сотрудник укажет в задаче.</p>
+                </div>
             </div>
-            {% if row.errors.assignees %}<span class="field-error">{{ row.errors.assignees }}</span>{% endif %}
-            <button class="link-button link-button--secondary link-button--compact" type="button" data-add-assignee>+ Исполнитель</button>
-        </div>
-    </div>
-    {% comment %}
-    Execution mode, and nothing else — the same control, the same wording and
-    the same `tasks.Task` fan-out a protocol decision already has: one shared
-    задача on everybody, or one задача per исполнитель completed independently.
-    Meaningless below two исполнителя, so it is rendered disabled until the row
-    has two and `smk_form.js` keeps that in step as they are added and removed;
-    a disabled checkbox is not posted, and `SmkSourceForm` normalizes the flag
-    off for a single исполнитель anyway. What each position does is its `title`.
-    {% endcomment %}
-    <div class="protocol-action-row__options">
-        <div class="protocol-split-option" data-split-option>
-            <label class="protocol-checkbox" title="Выключено — одна общая задача: выполнение любым исполнителем закрывает её для остальных. Включено — каждый исполнитель получит собственную задачу.">
-                <input type="checkbox" name="actions-{{ row.index }}-split_for_assignees" data-split-checkbox{% if row.split_for_assignees %} checked{% endif %}{% if row.assignees|length < 2 %} disabled{% endif %}>
-                <span>Разбить задачу по исполнителям</span>
+        {% endif %}
+        {% if row.errors.author %}<p class="field-error" data-design-error role="alert">{{ row.errors.author }}</p>{% endif %}
+        <div class="protocol-action-row__assignees">
+            <span class="protocol-action-row__caption">Несоответствие</span>
+            <label class="protocol-action-row__link">
+                <span class="visually-hidden-label">Связано с несоответствием</span>
+                <select name="actions-{{ row.index }}-non_conformity" data-non-conformity-select data-selected="{{ row.non_conformity }}">
+                    <option value="">Не указано</option>
+                    {% for finding in form.non_conformity_rows %}
+                        {% if finding.text %}
+                            {% with value=finding.index|stringformat:'s' %}
+                                <option value="{{ value }}"{% if row.non_conformity == value %} selected{% endif %}>№{{ forloop.counter }} — {{ finding.text|truncatechars:60 }}</option>
+                            {% endwith %}
+                        {% endif %}
+                    {% endfor %}
+                </select>
+                {% if row.errors.non_conformity %}<span class="field-error">{{ row.errors.non_conformity }}</span>{% endif %}
             </label>
         </div>
-    </div>
+        <div class="smk-editor__manual" data-manual-fields>
+            <div class="protocol-action-row__statement">
+                <label>
+                    <span class="smk-editor__label">Что необходимо сделать</span>
+                    <textarea name="actions-{{ row.index }}-text" rows="2" placeholder="Что необходимо сделать" data-manual-required>{{ row.text }}</textarea>
+                    {% if row.errors.text %}<span class="field-error">{{ row.errors.text }}</span>{% endif %}
+                </label>
+                <label class="protocol-action-row__due">
+                    <span>Срок</span>
+                    <input type="date" name="actions-{{ row.index }}-due_date" value="{{ row.due_date }}" data-manual-required>
+                    {% if row.errors.due_date %}<span class="field-error">{{ row.errors.due_date }}</span>{% endif %}
+                </label>
+            </div>
+            <div class="protocol-action-row__assignees">
+                <span class="protocol-action-row__caption">Исполнители</span>
+                <div class="protocol-action-row__assignees-body">
+                    <div class="protocol-assignee-list" data-assignee-list>
+                        {% for assignee in row.assignees %}
+                            {% include 'smk/includes/assignee_row.html' with assignee=assignee action_index=row.index %}
+                        {% empty %}
+                            {% include 'smk/includes/assignee_row.html' with assignee=empty_assignee action_index=row.index %}
+                        {% endfor %}
+                    </div>
+                    {% if row.errors.assignees %}<span class="field-error">{{ row.errors.assignees }}</span>{% endif %}
+                    <button class="link-button link-button--secondary link-button--compact" type="button" data-add-assignee>+ Исполнитель</button>
+                </div>
+            </div>
+            <div class="protocol-action-row__options">
+                <div class="protocol-split-option" data-split-option>
+                    <label class="protocol-checkbox" title="Выключено — одна общая задача. Включено — каждый исполнитель получит собственную задачу.">
+                        <input type="checkbox" name="actions-{{ row.index }}-split_for_assignees" data-split-checkbox{% if row.split_for_assignees %} checked{% endif %}{% if row.assignees|length < 2 %} disabled{% endif %}>
+                        <span>Разбить задачу по исполнителям</span>
+                    </label>
+                </div>
+            </div>
+        </div>
+    {% endif %}
 </div>

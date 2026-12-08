@@ -37,9 +37,18 @@
             toggle.parentElement.querySelector('[data-act-stage-title]').hidden = true;
             toggle.addEventListener('click', () => {
                 const expanded = toggle.getAttribute('aria-expanded') === 'true';
-                if (expanded && body.contains(trigger)) dismiss();
+                const table = body.closest('table');
+                const header = table.tHead;
+                const headerTop = header.getBoundingClientRect().top;
+                const pinned = expanded && table.closest('.act-registry-group')
+                    && headerTop > table.getBoundingClientRect().top + 1;
+                if (expanded && body.contains(trigger)) {
+                    dismiss();
+                    toggle.focus({ preventScroll: true });
+                }
                 toggle.setAttribute('aria-expanded', String(!expanded));
                 for (const row of body.querySelectorAll('[data-act-row]')) row.hidden = expanded;
+                if (pinned) window.scrollBy(0, header.getBoundingClientRect().top - headerTop);
             });
         }
         for (const button of results.querySelectorAll('[data-act-preview-button]')) button.hidden = false;

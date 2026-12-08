@@ -17,8 +17,11 @@ Including another URLconf
 from django.contrib import admin
 from django.urls import include, path, re_path
 
-from . import guide_urls, health
+from . import error_views, guide_urls, health
 from .legacy_urls import legacy_prefix_alias
+
+handler403 = error_views.permission_denied
+handler404 = error_views.page_not_found
 
 urlpatterns = [
     # Unauthenticated on purpose: a process manager or load balancer must be

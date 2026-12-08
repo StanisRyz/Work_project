@@ -55,7 +55,11 @@
    * journal is read-only for them by design.
    */
   function productionInput(className, entry, value, label, type, attributes) {
-    if (!canManage || (entry.productionConfirmed && className === 'calc-employee')) return '<span class="' + className + ' user-text">' + escapeHtml(value == null || value === '' ? '—' : value) + '</span>';
+    if (!canManage || (entry.productionConfirmed && className === 'calc-employee')) {
+      var safeValue = escapeHtml(value == null || value === '' ? '—' : value);
+      var title = className === 'calc-employee' ? ' title="' + safeValue + '"' : '';
+      return '<span class="' + className + ' user-text"' + title + '>' + safeValue + '</span>';
+    }
     var locked = entry.productionConfirmed ? ' disabled' : '';
     return '<input class="' + className + ' calc-production-input" type="' + type + '" ' + attributes + locked + ' value="' + escapeHtml(value == null ? '' : value) + '" aria-label="' + label + ' для ' + escapeHtml(entry.name) + '">';
   }

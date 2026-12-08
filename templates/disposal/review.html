@@ -6,10 +6,13 @@
 {% block extra_head %}
 <link rel="stylesheet" href="{% static 'css/disposal.css' %}?v=20261021-125">
 <link rel="stylesheet" href="{% static 'css/audit_workspaces.css' %}?v=1">
+<link rel="stylesheet" href="{% static 'css/production_workspace.css' %}?v=20261208-1">
 {% endblock %}
 
+{% block content_class %}page-container--production{% endblock %}
+
 {% block content %}
-<div class="audit-workspace disposal-workspace">
+<div class="audit-workspace disposal-workspace production-workspace">
     {% include 'includes/audit_workspace_heading.html' with heading='Акт о списании брака' heading_meta=form_code back_label='К очереди утилизации' %}
     <form class="audit-workspace__split" method="post" action="{% url 'disposal:confirm' %}">
         {% csrf_token %}

@@ -314,6 +314,7 @@ if IS_PRODUCTION:
             'disables the Host header check entirely.'
         )
 
+CSRF_FAILURE_VIEW = 'ecosystem.error_views.csrf_failure'
 CSRF_TRUSTED_ORIGINS = env_list('CSRF_TRUSTED_ORIGINS')
 if IS_PRODUCTION:
     if not CSRF_TRUSTED_ORIGINS:

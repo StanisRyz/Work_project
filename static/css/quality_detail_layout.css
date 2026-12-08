@@ -1,0 +1,219 @@
+/* Desktop layouts shared by the act, protocol, task and audit record cards. */
+@media (min-width: 1121px) {
+    .app-main:has(.protocol-page, .protocol-choice, .smk-page, .task-workspace, .act-page--workspace) {
+        background: var(--color-bg);
+    }
+    :is(.protocol-page, .protocol-choice, .smk-page).audit-workspace {
+        --color-primary: inherit;
+        --color-primary-dark: inherit;
+        --color-primary-soft: inherit;
+        --color-primary-border: inherit;
+        --color-surface: inherit;
+        --color-surface-muted: inherit;
+        --color-hover: inherit;
+        --color-text: inherit;
+        --color-muted: inherit;
+        --color-border: inherit;
+        --color-border-strong: inherit;
+        --focus-ring: inherit;
+        color: var(--color-text);
+    }
+
+    :is(.act-page--workspace, .task-workspace, .protocol-page, .smk-page) {
+        --card-properties-width: clamp(310px, 26%, 370px);
+    }
+    .act-page.act-page--workspace,
+    .task-workspace,
+    .protocol-page.protocol-workspace,
+    .audit-workspace.smk-page {
+        grid-template-columns: minmax(0, 1fr) var(--card-properties-width);
+        column-gap: 16px;
+    }
+    .act-page--workspace .act-side__card,
+    .task-workspace :is(.task-detail-statement, .task-detail-execution-card, .task-detail-attachments-card, .task-detail-assignee-card, .act-side__card),
+    .protocol-page :is(.act-side__card, .act-chat, .protocol-section),
+    .smk-page :is(.act-side__card, .smk-block, .smk-master__rail) {
+        border-color: var(--color-border);
+        border-radius: var(--radius);
+    }
+    :is(.act-page--workspace, .task-workspace, .protocol-page, .smk-page) :is(.act-side__title, .act-chat h2, .task-detail-assignee-card h2, .task-detail-attachments-card h2) {
+        color: var(--color-text);
+        font-size: var(--font-size-sm);
+        font-weight: 650;
+        letter-spacing: normal;
+        text-transform: none;
+    }
+    :is(.act-page--workspace, .task-workspace, .smk-page) .act-side__facts > div {
+        grid-template-columns: max-content minmax(0, 1fr);
+        grid-template-columns: subgrid;
+        grid-column: 1 / -1;
+        column-gap: 13px;
+    }
+    :is(.act-page--workspace, .task-workspace, .smk-page) .act-side__facts {
+        grid-template-columns: fit-content(45%) minmax(0, 1fr);
+    }
+
+    .protocol-choice {
+        width: min(100%, 760px);
+        margin: 18px auto 0;
+    }
+    .protocol-choice .audit-workspace__surface { padding: 18px; border-radius: var(--radius); }
+    .protocol-choice .protocol-type-card {
+        gap: 8px;
+        min-height: 82px;
+        padding: 12px 14px;
+        border-radius: var(--radius);
+        background: var(--color-surface-muted);
+    }
+    .protocol-choice .protocol-type-card:hover { background: var(--color-primary-soft); }
+    .protocol-choice .protocol-type-card > span { color: var(--color-primary); }
+
+    .protocol-page.protocol-workspace { row-gap: 10px; }
+    .protocol-page .protocol-head { border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); }
+    .protocol-page.protocol-workspace .protocol-head__row { padding: 11px 14px 10px; gap: 11px; }
+    .protocol-page .protocol-head__row .act-detail-heading__title { align-content: center; gap: 3px 11px; }
+    .protocol-page .protocol-head__meta { flex-basis: 100%; }
+    .protocol-page.protocol-workspace .protocol-route {
+        margin: 0;
+        padding: 9px 14px;
+        border-top: 1px solid var(--color-border);
+        border-radius: 0 0 var(--radius) var(--radius);
+        background: var(--color-surface-muted);
+    }
+    .protocol-page .protocol-route .act-route__marker { width: 25px; height: 25px; }
+    .protocol-page .protocol-route .act-route__step + .act-route__step::before {
+        content: '';
+        width: 16px;
+        height: 1px;
+        margin-right: 3px;
+        background: var(--color-border-strong);
+    }
+    .protocol-page .protocol-contents { padding: 0; border: 0; border-radius: 0; background: transparent; }
+    .protocol-page .protocol-contents { gap: 6px; }
+    .protocol-page .protocol-contents a { padding: 4px 8px; background: var(--color-surface); }
+    .protocol-page .protocol-contents a:hover { background: var(--color-primary-soft); }
+    .protocol-page .protocol-section__summary { padding: 8px 13px; }
+    .protocol-page .protocol-section__body { padding: 2px 13px 12px; }
+    .protocol-page .protocol-section__title { font-size: var(--font-size-base); }
+    .protocol-page :is(.protocol-sections, .protocol-editor) { gap: 9px; }
+    .protocol-page .protocol-editor .protocol-line { padding-block: 7px; }
+    .protocol-page .protocol-person { padding-block: 5px; }
+    .protocol-page #protocol-participants ul.protocol-lines {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+    }
+    .protocol-page #protocol-participants ul .protocol-person {
+        align-content: start;
+        padding: 6px 9px;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius);
+        background: var(--color-surface-muted);
+    }
+    .protocol-page .protocol-approval-card { padding: 13px 15px; }
+    .protocol-approval-track {
+        height: 5px;
+        margin: 7px 0 12px;
+        border-radius: var(--radius);
+        background: var(--color-hover);
+    }
+    .protocol-approval-track span { display: block; height: 100%; border-radius: inherit; background: var(--color-success); }
+    .protocol-page .protocol-approval-item { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+    .protocol-page .protocol-approval-item__who strong { font-weight: 650; }
+    .protocol-page .protocol-approval-item__state { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; }
+    .protocol-page .protocol-approval-item__who span { line-height: 1.35; }
+    .protocol-page .protocol-approval-panel__actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .protocol-page .protocol-workspace__notice { padding: 8px 10px; }
+
+    .act-page--workspace {
+        --act-accent: var(--color-primary);
+        --act-selected: var(--color-primary-soft);
+    }
+    .act-page--workspace .act-route--flow { border-radius: var(--radius); }
+    .act-page--workspace :is(.act-decision-workspace, .act-cause-workspace) { border-radius: var(--radius); }
+    .act-page--workspace :is(.act-case-layout, .act-cause-layout) { grid-template-columns: clamp(180px, 17vw, 224px) minmax(0, 1fr); }
+    .act-page--workspace :is(.act-case-rail, .act-cause-rail) { padding: 10px; border-radius: 0 0 0 var(--radius); }
+    .act-page--workspace .act-case-copy { display: block; overflow: visible; font-size: var(--font-size-sm); }
+    .act-page--workspace :is(.act-decision-workspace, .act-cause-workspace) > h2 { padding: 10px 14px; font-size: var(--font-size-title); }
+    .act-page--workspace :is(.act-case-pane, .act-cause-pane) { padding: 9px 12px; }
+    .act-page--workspace .act-document-title { font-size: clamp(1.7rem, 2.45vw, 2.25rem); }
+
+    .task-workspace {
+        --card-properties-width: clamp(338px, 26%, 370px);
+        --task-line: var(--color-border);
+        --task-accent: var(--color-primary);
+    }
+    .task-workspace .attachment-picker {
+        grid-template-columns: 24px minmax(0, 1fr) auto;
+        min-height: 0;
+        gap: 7px;
+    }
+    .task-workspace .attachment-picker:not(.attachment-picker--selected) [data-attachment-file-name] { display: none; }
+    .task-workspace .attachment-picker:not(.attachment-picker--selected) [data-attachment-file-trigger] { grid-column: 2 / -1; justify-self: start; }
+    .task-workspace .task-detail-heading .task-context-number { font-size: var(--font-size-page); }
+    .task-workspace .task-detail-statement__text { font-size: var(--font-size-base); max-width: 75ch; }
+    .task-workspace :is(.task-detail-assignee-primary, .task-detail-assignee-popup li) {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        align-items: start;
+        gap: 8px;
+        padding: 7px;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius);
+        background: var(--color-surface-muted);
+        font-size: var(--font-size-base);
+    }
+    .task-workspace .task-detail-assignee-toggle-row { display: block; }
+    .task-workspace .task-detail-assignee-toggle { margin: 0; }
+    .task-workspace .task-detail-assignee-toggle[open] .task-detail-assignee-toggle-button { display: none; }
+    .task-workspace .task-detail-assignee-toggle-row:has(> .task-detail-assignee-toggle-spacer:only-child) { display: none; }
+    .task-workspace .task-detail-assignee-popup {
+        position: static;
+        max-height: none;
+        min-height: 0;
+        gap: 7px;
+        padding: 0;
+        overflow: visible;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        box-shadow: none;
+    }
+    .task-workspace .task-detail-assignee-name { display: block; overflow: visible; white-space: normal; }
+    .task-workspace .task-detail-assignee-role {
+        display: block;
+        max-width: none;
+        padding: 0;
+        overflow: visible;
+        background: transparent;
+        color: var(--color-muted);
+        font-size: var(--font-size-sm);
+        font-weight: 400;
+        line-height: 1.4;
+        white-space: normal;
+    }
+    .task-workspace .task-detail-execution-card textarea { width: min(100%, 65ch); }
+
+    .smk-page .smk-master[data-smk-enhanced] { grid-template-columns: clamp(150px, 15vw, 200px) minmax(0, 1fr); }
+    .smk-page .smk-master__rail { padding: 9px; }
+    .smk-page .smk-master__choice { padding: 8px; }
+    .smk-page .smk-master__choice[aria-pressed='true'] { box-shadow: inset 3px 0 var(--color-primary); }
+    .smk-page .smk-block__header { padding-bottom: 6px; }
+    .smk-page .smk-design-note { margin: 6px 0 0; line-height: 1.4; }
+    .smk-design-badge {
+        display: inline-block;
+        padding: 1px 5px;
+        border-radius: var(--radius-sm);
+        color: var(--color-warning);
+        background: var(--color-warning-soft);
+    }
+    .smk-design-note[data-smk-design-state='ready'] .smk-design-badge { color: var(--color-success); background: var(--color-success-soft); }
+    .smk-design-note[data-smk-design-state='cancelled'] .smk-design-badge { color: var(--color-danger); background: var(--color-danger-soft); }
+    .smk-page .smk-master .smk-measure__due { overflow-wrap: normal; white-space: nowrap; }
+    .smk-page .smk-master .smk-measure__requirement { white-space: normal; }
+}
+
+/* Preserve the name/department row in the compact assignee disclosure. */
+@media (max-width: 1120px) {
+    .task-workspace .task-detail-assignee-person { display: contents; }
+}

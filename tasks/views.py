@@ -12,6 +12,7 @@ from accounts.templatetags.people import person_name
 from ecosystem.xlsx import xlsx_response
 from ecosystem.logging_utils import log_event
 from realtime.auth import realtime_login_required
+from smk.models import SmkCorrectiveAction
 from smk.forms import SmkDesignForm
 from smk.permissions import can_create_smk_task, can_submit_smk_design, requires_task_type_choice
 from smk.services import SmkWorkflowError, complete_smk_design
@@ -215,7 +216,7 @@ def _task_detail_context(
         task.reopenings.select_related('reopened_by', 'previous_completed_by')
     )
     design_context = {}
-    if task.smk_design_finding_id:
+    if task.smk_design_id:
         can_design = (
             task.status.code == 'IN_PROGRESS' and not task.smk_source.is_archived
             and can_submit_smk_design(task, user)
@@ -228,10 +229,10 @@ def _task_detail_context(
                 design_form=design_form if design_form is not None else SmkDesignForm(author=user),
                 **directory,
             )
-        if task.status.code == 'COMPLETED':
+        if task.status.code == 'COMPLETED' and task.smk_design.result_id:
             design_context['designed_action'] = (
-                task.smk_source.current_actions.filter(non_conformity_id=task.smk_design_finding_id)
-                .prefetch_related('assignees__user', 'tasks').first()
+                SmkCorrectiveAction.objects.prefetch_related('assignees__user', 'tasks')
+                .get(pk=task.smk_design.result_id)
             )
     return {
         **design_context,

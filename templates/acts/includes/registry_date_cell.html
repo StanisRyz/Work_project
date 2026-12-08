@@ -1,1 +1,1 @@
-<td class="act-registry-date">{% if scope == 'archive' %}{{ act.approved_at|date:'d.m.Y' }}{% else %}{{ act.created_at|date:'d.m.Y' }}{% endif %}</td>
+<td class="act-registry-date"><span class="registry-cell-clamp">{% if scope == 'archive' %}{{ act.approved_at|date:'d.m.Y' }}{% else %}{{ act.created_at|date:'d.m.Y' }}{% endif %}</span></td>

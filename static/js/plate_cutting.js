@@ -121,11 +121,11 @@
         + formatNumber(result.plates, 0) + ' = ' + plateSeconds + ' с')
       + detailRow('Отверстия', formatNumber(HOLE_SECONDS, 2) + ' × '
         + formatNumber(result.holes, 0) + ' = ' + holeSeconds + ' с')
-      + detailRow('Один набор', plateSeconds + ' + ' + holeSeconds + ' = '
+      + detailRow('Один набор', formatSeconds(result.seconds) + ' с ÷ 3600 ≈ '
         + formatHours(result.hours) + ' ч');
     if (quantity > 1) {
-      html += detailRow('С учётом количества', formatHours(result.hours) + ' × '
-        + formatNumber(quantity, 0) + ' = ' + formatHours(result.hours * quantity) + ' ч');
+      html += detailRow('С учётом количества', formatSeconds(result.seconds) + ' с × '
+        + formatNumber(quantity, 0) + ' ÷ 3600 ≈ ' + formatHours(result.hours * quantity) + ' ч');
     }
     popup.innerHTML = html + '</dl>';
   }
@@ -533,6 +533,7 @@
         info.className = 'pcut-preset__info';
         var name = document.createElement('p');
         name.className = 'pcut-preset__name user-text';
+        name.title = preset.name;
         name.textContent = preset.name;
         var meta = document.createElement('p');
         meta.className = 'pcut-preset__meta user-text';

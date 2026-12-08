@@ -12,6 +12,9 @@ written before the creation is confirmed.
 
 import tempfile
 from datetime import timedelta
+from io import BytesIO
+from xml.etree import ElementTree
+from zipfile import ZipFile
 
 from django.contrib.auth.models import User
 from django.core import mail
@@ -364,6 +367,8 @@ class SmkTests(TestCase):
             'department_label': self.department.name,
             'non_conformity_count': 1,
             'action_count': 1,
+            'design_count': 0,
+            'design_authors': [],
             'assignees': [self.employee.get_full_name() or self.employee.username],
         })
 
@@ -678,6 +683,7 @@ class SmkTests(TestCase):
         self.client.post(
             reverse('smk:edit', args=[source.pk]),
             self._post_data(**{
+                'source_version': source.updated_at.isoformat(),
                 'nonconformities-0-id': str(finding.pk),
                 'actions-TOTAL_FORMS': '2',
                 'actions-0-id': str(untouched_action.pk),
@@ -878,6 +884,7 @@ class SmkTests(TestCase):
         response = self.client.post(
             reverse('smk:edit', args=[source.pk]),
             self._post_data(**{
+                'source_version': source.updated_at.isoformat(),
                 # Unrelated data, all of it corrected at once.
                 'origin': SmkSource.Origin.EXTERNAL_AUDIT,
                 'audit_date': (self.audit_date - timedelta(days=1)).isoformat(),
@@ -944,6 +951,7 @@ class SmkTests(TestCase):
         response = self.client.post(
             reverse('smk:edit', args=[source.pk]),
             self._post_data(**{
+                'source_version': source.updated_at.isoformat(),
                 'nonconformities-0-id': str(finding.pk),
                 'actions-TOTAL_FORMS': '2',
                 'actions-0-id': str(untouched_action.pk),
@@ -1135,6 +1143,7 @@ class SmkTests(TestCase):
         response = self.client.post(
             reverse('smk:edit', args=[source.pk]),
             self._post_data(**{
+                'source_version': source.updated_at.isoformat(),
                 'department': str(purchasing.pk),
                 'nonconformities-0-id': str(finding.pk),
                 'nonconformities-0-text': finding.text,
@@ -1243,6 +1252,57 @@ class SmkTests(TestCase):
             ],
         )
 
+    def test_disclosure_links_to_existing_tasks_even_without_an_open_deadline(self):
+        source = self._dated_source(3)
+        task = Task.objects.get(smk_source=source)
+        self._complete(task, 'Сделано')
+        self.client.force_login(self.employee)
+        registry_url = reverse('smk:list')
+        detail_url = reverse('smk:detail', args=[source.pk])
+        task_url = reverse('tasks:detail', args=[task.pk])
+
+        for tab in ('completed', 'archive'):
+            if tab == 'archive':
+                archive_smk_source(source, actor=self.smk)
+            with self.subTest(tab=tab):
+                response = self.client.get(registry_url, {'tab': tab})
+                self.assertIsNone(response.context['sources'][0]['next_due_date'])
+                self.assertContains(response, f'aria-controls="smk-tasks-{source.pk}"', count=1)
+                self.assertContains(response, f'id="smk-tasks-{source.pk}" hidden', count=1)
+                self.assertContains(response, f'href="{detail_url}?tab=activities"', count=1)
+                self.assertContains(response, f'href="{task_url}" title="{task.task_text}"', count=1)
+
+    def test_historical_audit_without_tasks_has_no_disclosure(self):
+        SmkSource.objects.create(origin=SmkSource.Origin.INTERNAL_AUDIT, created_by=self.smk)
+        self.client.force_login(self.employee)
+        response = self.client.get(reverse('smk:list'))
+        self.assertContains(response, 'Внутренний аудит')
+        self.assertContains(response, 'smk-deadline__none')
+        self.assertNotContains(response, 'data-smk-tasks-toggle')
+
+    def test_registry_keeps_creation_order_after_annotating_task_counts(self):
+        first = self._dated_source(3)
+        second = self._dated_source(2)
+        older = self._dated_source(1)
+        SmkSource.objects.filter(pk=first.pk).update(created_at=second.created_at)
+        SmkSource.objects.filter(pk=older.pk).update(created_at=first.created_at - timedelta(days=1))
+        expected = [second, first, older]
+        registry_url = reverse('smk:list')
+        self.client.force_login(self.employee)
+
+        page = self.client.get(registry_url)
+        self.assertEqual([row['source'] for row in page.context['sources']], expected)
+
+        export = self.client.get(registry_url, {'export': 'xlsx'})
+        self.assertEqual(export.status_code, 200)
+        with ZipFile(BytesIO(export.content)) as archive:
+            sheet = ElementTree.fromstring(archive.read('xl/worksheets/sheet1.xml'))
+        data_rows = sheet.findall('./{*}sheetData/{*}row')[1:]
+        self.assertEqual(
+            [row.findtext('{*}c/{*}is/{*}t') for row in data_rows],
+            [source.label for source in expected],
+        )
+
     def test_a_cancelled_task_is_neither_the_deadline_nor_a_listed_measure(self):
         """A withdrawn задача is not outstanding work and must not speak for it."""
         source = self._dated_source(7, 3)
@@ -1252,6 +1312,7 @@ class SmkTests(TestCase):
         self.client.post(
             reverse('smk:edit', args=[source.pk]),
             self._post_data(**{
+                'source_version': source.updated_at.isoformat(),
                 'nonconformities-0-id': str(finding.pk),
                 'nonconformities-0-text': finding.text,
                 'actions-TOTAL_FORMS': '1',

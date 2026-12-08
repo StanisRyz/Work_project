@@ -118,6 +118,7 @@
 }
 
 @media (min-width: 951px) {
+    .app-shell:has(.page-container--fill.task-workspace-page) { height: 100dvh; }
     .page-container--fill.task-workspace-page {
         padding-inline: clamp(20px, calc(20px + (100vw - 950px) / 10), 65px);
     }
@@ -128,7 +129,14 @@
         grid-template-columns: minmax(0,1.1fr) minmax(0,1.45fr) repeat(2,minmax(0,1fr)) repeat(3,auto);
         border-radius: var(--radius);
     }
-    .task-list-results .task-rows--grouped { border: 0; border-radius: 0; background: transparent; }
+    .task-list-results .task-rows--grouped {
+        --task-group-heading-height: calc(1.5 * var(--font-size-sm) + 19px);
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        overflow-anchor: none;
+        scroll-padding-block-start: calc(var(--task-group-heading-height) + 42px);
+    }
     .task-date-section + .task-date-section { margin-top: 12.5px; }
     .task-date-section, .task-list-results .task-rows--active {
         padding-inline: 12.5px;
@@ -137,7 +145,17 @@
         background: var(--color-surface);
     }
     .task-list-results .task-rows--active { flex: 0 1 auto; }
-    .task-date-group { padding-inline: 10px; background: var(--color-surface); }
+    .task-date-group {
+        position: sticky;
+        z-index: 3;
+        top: 0;
+        padding-inline: 10px;
+        border-radius: var(--radius) var(--radius) 0 0;
+        background: var(--color-surface);
+        line-height: 1.5;
+    }
+    .task-date-group button { padding: 0; line-height: inherit; }
+    .task-list-results .task-date-section .data-table thead { top: var(--task-group-heading-height); }
     .task-date-section:has(table[hidden]) .task-date-group { border-bottom-color: transparent; }
     .task-date-group::before {
         content: "";
@@ -157,18 +175,19 @@
     .task-registry-table--active .task-registry-table__due { width: 12%; }
     .task-list-results .task-registry-table--active th { background: var(--color-surface); }
     .task-list-results .task-registry-table--active tbody tr:last-child td { border-bottom: 0; }
-    .task-registry-table--active .text-ellipsis { white-space: normal; }
-    .task-registry-table--active :is([data-task-title], [data-task-preview]) {
-        display: -webkit-box;
-        -webkit-box-orient: vertical;
-        -webkit-line-clamp: 3;
-        line-clamp: 3;
+    .task-registry-table td:first-child .table-link { inline-size: fit-content; max-inline-size: 100%; }
+    .task-registry-table :is([data-task-title], [data-task-preview] > .registry-cell-clamp) { white-space: pre-line; }
+    .task-source > .table-link { display: inline; overflow: visible; white-space: normal; }
+    .task-source:has(a:focus-visible) { outline: 2px solid var(--task-accent); outline-offset: 2px; }
+    .task-source-type { display: inline; color: var(--color-muted); }
+    .task-source-type::before,
+    .task-registry-table--active .due-date__hint::before {
+        content: '\A';
+        white-space: pre;
     }
-    .task-source-type { display: block; color: var(--color-muted); }
-    .task-list-results .task-registry-table--active .due-date-cell {
-        flex-direction: column;
-        align-items: flex-start;
-    }
+    .task-list-results .task-registry-table .due-date-cell { display: contents; }
+    .task-list-results .task-registry-table .due-date { display: inline; white-space: nowrap; }
+    .task-registry-table:not(.task-registry-table--active) .due-date__hint { margin-inline-start: 4px; }
 }
 
 @media (max-width: 950px) {

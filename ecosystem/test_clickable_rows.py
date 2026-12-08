@@ -19,6 +19,7 @@ are the two shapes: a row of plain cells, and a row that holds a second link
 of its own.
 """
 
+import re
 from datetime import timedelta
 
 from django.contrib.auth.models import User
@@ -78,7 +79,9 @@ class ClickableRowTests(TestCase):
         page = response.content.decode()
         detail_url = reverse('acts:detail', args=[self.act.pk])
         self.assertIn(f'data-row-url="{detail_url}"', page)
-        self.assertIn(f'<a class="table-link" href="{detail_url}">{self.act.number}</a>', page)
+        self.assertRegex(
+            page, rf'<a\b[^>]*\shref="{re.escape(detail_url)}"[^>]*>{re.escape(self.act.number)}</a>',
+        )
         # The one handler behind every such row has to be loaded at all.
         self.assertIn('js/clickable_rows.js', page)
         self.assertNotIn('{#', page)

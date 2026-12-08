@@ -6,7 +6,7 @@
 {% block extra_head %}
 {# The editor reuses the protocol editor's row styling; `smk.css` adds only what is СМК's own. #}
 <link rel="stylesheet" href="{% static 'css/protocols.css' %}?v=20261021-125">
-<link rel="stylesheet" href="{% static 'css/smk.css' %}?v=20261205-1">
+<link rel="stylesheet" href="{% static 'css/smk.css' %}?v=20261208-action-design">
 <link rel="stylesheet" href="{% static 'css/audit_workspaces.css' %}?v=2">
 {% endblock %}
 
@@ -81,7 +81,7 @@
                     <button class="link-button link-button--secondary link-button--compact protocol-section__add" type="button" data-add-row data-smk-add-finding>+ Несоответствие</button>
                 </aside>
                 <div class="smk-master__body">
-                    <section class="protocol-section audit-workspace__surface" id="smk-findings" tabindex="-1" aria-labelledby="smk-findings-title" data-block="nonconformities">
+                    <section class="protocol-section audit-workspace__surface" id="smk-findings" tabindex="-1" aria-labelledby="smk-findings-title" data-block="nonconformities" data-row-limit="{{ form.finding_limit }}">
                         <header class="audit-workspace__section-head">
                             <h2 id="smk-findings-title">Выявленные несоответствия</h2>
                             <span class="protocol-section__count" data-section-count>{{ form.non_conformity_rows|length }}</span>
@@ -99,14 +99,13 @@
                         </div>
                     </section>
 
-                    <section class="protocol-section audit-workspace__surface" id="smk-measures" tabindex="-1" aria-labelledby="smk-measures-title" data-block="actions">
+                    <section class="protocol-section audit-workspace__surface" id="smk-measures" tabindex="-1" aria-labelledby="smk-measures-title" data-block="actions" data-row-limit="{{ form.action_limit }}">
                         <header class="audit-workspace__section-head">
                             <h2 id="smk-measures-title">Корректирующие мероприятия</h2>
                             <span class="protocol-section__count" data-section-count>{{ form.action_rows|length }}</span>
                             <button class="link-button link-button--secondary link-button--compact protocol-section__add" type="button" data-add-row>+ Мероприятие</button>
                         </header>
                         <div class="protocol-section__body">
-                            <p class="smk-design-note" data-design-manual-note hidden>Готовое мероприятие появится после завершения задачи на разработку.</p>
                             <p class="smk-block__empty" data-smk-group-empty hidden>По этому несоответствию ещё нет мероприятий.</p>
                             <input type="hidden" name="actions-TOTAL_FORMS" value="{{ form.action_rows|length }}" data-total>
                             <div class="protocol-lines protocol-lines--numbered" data-row-list>
@@ -130,7 +129,7 @@
         <aside class="audit-workspace__side audit-workspace__surface" aria-labelledby="smk-submit-title">
             <h2 id="smk-submit-title">{% if editing %}Сохранение записи{% else %}Создание задач{% endif %}</h2>
             {% if editing %}
-                <p>Задачи будут переназначены по изменённым ручным мероприятиям. По новым несоответствиям можно поручить разработку КМ.</p>
+                <p>Задачи будут переназначены по изменённым ручным мероприятиям. В новой строке КМ можно поручить разработку.</p>
             {% else %}
                 <p>По готовым мероприятиям будут назначены задачи на исполнение. Если поручить разработку сотруднику, сначала он получит отдельную задачу.</p>
                 <p>Для завершения исполнения потребуется вложение.</p>
@@ -181,9 +180,11 @@
                     <dd data-smk-confirm-date>{{ confirmation.audit_date|date:'d.m.Y'|default:'—' }}</dd>
                     <dt>Выявленных несоответствий</dt>
                     <dd data-smk-confirm-nonconformities>{{ confirmation.non_conformity_count|default:'0' }}</dd>
-                    <dt>Корректирующих мероприятий</dt>
+                    <dt>КМ, введённых вручную</dt>
                     <dd data-smk-confirm-actions>{{ confirmation.action_count|default:'0' }}</dd>
-                    <dt>Разработка КМ поручена</dt>
+                    <dt>Новых поручений на разработку</dt>
+                    <dd data-smk-confirm-design-count>{{ confirmation.design_count|default:'0' }}</dd>
+                    <dt>Разработчики</dt>
                     <dd data-smk-confirm-design>{% for name in confirmation.design_authors %}{{ name }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</dd>
                     <dt>Исполнители</dt>
                     <dd data-smk-confirm-assignees>{% for name in confirmation.assignees %}{{ name }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</dd>
@@ -204,5 +205,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{% static 'js/smk_form.js' %}?v=20261205-3" defer></script>
+<script src="{% static 'js/smk_form.js' %}?v=20261208-action-design" defer></script>
 {% endblock %}

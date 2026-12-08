@@ -1,58 +1,14 @@
-{% load people %}
-{% comment %}
-One выявленное несоответствие. The visible number comes from CSS counters, so
-adding or removing a row never has to renumber anything in the markup — the
-same mechanism `protocols/includes/agenda_row.html` uses.
-{% endcomment %}
-<div class="protocol-line smk-editor__finding" data-row{% if row.design_task %} data-design-locked data-smk-design-state="{% if row.design_task.status.code == 'COMPLETED' %}ready{% else %}pending{% endif %}"{% endif %}>
-    {% comment %}
-    The row's own identity while a record is being corrected: empty for a new
-    finding, and only honoured by `SmkSourceForm` when the record really holds
-    that row. Cloning the `<template>` copies an empty value, so a row added in
-    the browser is always new.
-    {% endcomment %}
+<div class="protocol-line smk-editor__finding" data-row>
     <input type="hidden" name="nonconformities-{{ row.index }}-id" value="{{ row.id }}">
     <div class="smk-editor__row-head">
         <strong>Несоответствие <span class="protocol-line__number"></span></strong>
-        {% if not row.design_task %}<button class="protocol-remove-button" type="button" data-remove-row aria-label="Удалить несоответствие">×</button>{% endif %}
+        {% if not row.locked %}<button class="protocol-remove-button" type="button" data-remove-row aria-label="Удалить несоответствие">×</button>{% endif %}
     </div>
     <label>
         <span class="smk-editor__label">Выявленное несоответствие</span>
-        <textarea name="nonconformities-{{ row.index }}-text" rows="2"{% if row.design_task %} readonly{% endif %} placeholder="Опишите выявленное несоответствие">{{ row.text }}</textarea>
+        <textarea name="nonconformities-{{ row.index }}-text" rows="2"{% if row.locked %} readonly{% endif %} placeholder="Опишите выявленное несоответствие">{{ row.text }}</textarea>
         {% if row.errors.text %}<span class="field-error">{{ row.errors.text }}</span>{% endif %}
+        {% if row.errors.identity %}<span class="field-error">{{ row.errors.identity }}</span>{% endif %}
     </label>
-    {% if row.design_task %}
-        <p class="smk-design-note"><a href="{% url 'tasks:detail' row.design_task.pk %}">Разработка КМ · задача №{{ row.design_task.pk }}</a> · {{ row.design_task.individual_assignee|person_name }}</p>
-        <p class="smk-design-note">Несоответствие и разработанное мероприятие сохранены отдельно от ручной правки формы.</p>
-    {% elif not row.id %}
-        <div class="smk-design-choice">
-            <label class="protocol-checkbox">
-                <input type="checkbox" name="nonconformities-{{ row.index }}-delegate" value="1" data-design-toggle{% if row.delegate %} checked{% endif %}>
-                <span>Сотрудник самостоятельно определяет корректирующее мероприятие</span>
-            </label>
-            <div data-design-author>
-                <div class="protocol-assignee-row" data-employee-pair>
-                    <label>
-                        <span>Подразделение разработчика</span>
-                        <select name="nonconformities-{{ row.index }}-design_department" data-department-select>
-                            <option value="">Выберите подразделение</option>
-                            {% include 'includes/department_options.html' with selected=row.author_department %}
-                        </select>
-                    </label>
-                    <label>
-                        <span>Кто разработает КМ</span>
-                        <select name="nonconformities-{{ row.index }}-design_author" data-employee-select>
-                            <option value="">Выберите сотрудника</option>
-                            {% include 'includes/employee_options.html' with selected=row.author %}
-                        </select>
-                    </label>
-                    <p class="protocol-pair-warning" data-pair-warning role="status" hidden></p>
-                </div>
-                <p class="smk-design-note">На разработку даётся 2 рабочих дня. Срок исполнения мероприятия сотрудник укажет в задаче.</p>
-                {% if row.errors.author %}<p class="field-error" role="alert">{{ row.errors.author }}</p>{% endif %}
-            </div>
-        </div>
-    {% elif row.errors.author %}
-        <p class="field-error" role="alert">{{ row.errors.author }}</p>
-    {% endif %}
+    {% if row.locked %}<p class="smk-design-note">К этому несоответствию уже выдано поручение на разработку КМ.</p>{% endif %}
 </div>

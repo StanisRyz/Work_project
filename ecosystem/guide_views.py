@@ -6,7 +6,10 @@ from urllib.parse import urlencode
 from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.shortcuts import render
+from django.urls import resolve, reverse
 from django.views.decorators.http import require_safe
+
+from dashboard.sections import QUICK_ACCESS_SECTIONS
 
 from .guide_catalog import (
     PROFILE_ROLES, ROLES, START, WORK, WORK_ROLES, catalog, matches_search, search_words,
@@ -58,6 +61,25 @@ def guide_index(request):
     })
 
 
+def _can_open_work_section(request, route):
+    for section in QUICK_ACCESS_SECTIONS:
+        if section['url_name'] == route:
+            return section['is_visible'](request.user)
+    if route in {'dashboard:home', 'notifications:list'}:
+        return True
+    if route.startswith('admin:'):
+        target = resolve(reverse(route)).func
+        model_admin = getattr(target, 'model_admin', None)
+        if model_admin is not None:
+            return (
+                model_admin.admin_site.has_permission(request)
+                and model_admin.has_view_or_change_permission(request)
+            )
+        site = getattr(target, 'admin_site', None)
+        return bool(site and site.has_permission(request))
+    return False
+
+
 @login_required
 @require_safe
 def guide_scenario(request, slug):
@@ -66,9 +88,11 @@ def guide_scenario(request, slug):
     if scenario is None:
         raise Http404
     filters = _filters(request)
+    live = scenario.get('live')
     return render(request, 'guide/scenario.html', {
         'active_page': 'guide', 'header_title': 'Пособие', 'scenario': scenario,
         'related': [scenarios[key] for key in scenario.get('related', ())],
         'text_mode': request.GET.get('mode') == 'text' or not scenario['has_frames'],
         'filter_query': _query(filters), 'text_query': _query(filters, mode='text'),
+        'show_work_section_link': bool(live and _can_open_work_section(request, live['url'])),
     })

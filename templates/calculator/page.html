@@ -11,13 +11,15 @@ Every class is namespaced under `.calculator-module` so nothing here can reach
 Акты or Задачи.
 {% endcomment %}
 
+{% block content_class %}page-container--production{% endblock %}
+
 {% block content %}
 {% comment %}
 `data-can-manage-workup` is presentation metadata: it decides which controls
 exist, never whether the server accepts a request. Every mutation endpoint
 re-checks `calculator.permissions.can_manage_workup()` on its own.
 {% endcomment %}
-<div class="calculator-module audit-workspace service-workspace" data-calculator
+<div class="calculator-module audit-workspace service-workspace production-workspace" data-calculator
      data-entries-url="{% url 'calculator:entry_list' %}"
      data-export-url="{% url 'calculator:export' %}"
      data-can-manage-workup="{{ can_manage_workup|yesno:'1,0' }}">
@@ -58,16 +60,14 @@ re-checks `calculator.permissions.can_manage_workup()` on its own.
     </section>
 
     <section id="calc-tab-journal" class="calc-panel" role="tabpanel" aria-labelledby="calc-journal-tab" hidden>
-        <section class="calc-card">
+        <section class="calc-card calc-journal-workspace">
             <div class="calc-journal-heading">
                 <h2>Журнал проработки</h2>
                 <div class="calc-journal-actions">
                     <button id="calc-reload" class="link-button link-button--secondary link-button--compact" type="button">Обновить журнал</button>
-                    <button id="calc-export" class="link-button link-button--compact" type="button">Выгрузить в Excel</button>
+                    <button id="calc-export" class="link-button link-button--compact{% if can_manage_workup %} link-button--secondary{% endif %}" type="button">Выгрузить в Excel</button>
                 </div>
             </div>
-
-            <p id="calc-journal-status" class="calc-status" role="status" aria-live="polite"></p>
 
             {% comment %}
             Two rows: adding a line by hand, then searching. The manual row
@@ -90,30 +90,35 @@ re-checks `calculator.permissions.can_manage_workup()` on its own.
             </section>
             {% endif %}
 
-            <div class="calc-journal-filters" aria-label="Поиск по журналу">
-                <label><span>Имя d/D-b</span><input id="calc-name-filter" type="search" placeholder="Например, 100/130-40"></label>
-            </div>
+            <div class="calc-journal-content">
+                <div class="calc-journal-toolbar">
+                    <div class="calc-journal-filters" aria-label="Поиск по журналу">
+                        <label><span>Имя d/D-b</span><input id="calc-name-filter" type="search" placeholder="Например, 100/130-40"></label>
+                    </div>
+                    <p id="calc-journal-status" class="calc-status" role="status" aria-live="polite"></p>
+                </div>
 
-            <div class="calc-table-wrap" tabindex="0" role="region" aria-label="Таблица журнала проработки">
-                <table class="data-table calc-table">
-                    <thead>
-                        <tr>
-                            <th>d, мм</th><th>D, мм</th><th>b, мм</th><th>h, мм</th>
-                            {% comment %}
-                            «ВН, с/мм» is the stored winding speed the formulas
-                            already produced — no new field, no recalculation.
-                            {% endcomment %}
-                            <th>δ, мм</th><th>Калибровка, мм</th><th>ВН, с/мм</th><th>КС</th><th>Р.В., ч</th>
-                            <th class="calc-col-compact">Ед.В.П.</th>
-                            <th class="calc-col-compact">Ф.В.П., ч</th>
-                            <th class="calc-col-compact">Ф.В.Ед, ч</th>
-                            <th>1С, ч</th><th>Сотрудник</th>{% if can_manage_workup %}<th>Действие</th>{% endif %}
-                        </tr>
-                    </thead>
-                    <tbody id="calc-journal-body"></tbody>
-                </table>
+                <div class="calc-table-wrap" tabindex="0" role="region" aria-label="Таблица журнала проработки">
+                    <table class="data-table calc-table">
+                        <thead>
+                            <tr>
+                                <th>d, мм</th><th>D, мм</th><th>b, мм</th><th>h, мм</th>
+                                {% comment %}
+                                «ВН, с/мм» is the stored winding speed the formulas
+                                already produced — no new field, no recalculation.
+                                {% endcomment %}
+                                <th>δ, мм</th><th>Калибровка, мм</th><th>ВН, с/мм</th><th>КС</th><th>Р.В., ч</th>
+                                <th class="calc-col-compact">Ед.В.П.</th>
+                                <th class="calc-col-compact">Ф.В.П., ч</th>
+                                <th class="calc-col-compact">Ф.В.Ед, ч</th>
+                                <th>1С, ч</th><th>Сотрудник</th>{% if can_manage_workup %}<th>Действие</th>{% endif %}
+                            </tr>
+                        </thead>
+                        <tbody id="calc-journal-body"></tbody>
+                    </table>
+                </div>
+                <p id="calc-journal-empty" class="calc-placeholder">Записей пока нет. Выполните расчёт, чтобы добавить магнитопровод в журнал.</p>
             </div>
-            <p id="calc-journal-empty" class="calc-placeholder">Записей пока нет. Выполните расчёт, чтобы добавить магнитопровод в журнал.</p>
         </section>
     </section>
 
@@ -144,6 +149,7 @@ re-checks `calculator.permissions.can_manage_workup()` on its own.
 {% block extra_head %}
 {% include 'includes/service_workspace_styles.html' %}
 <link rel="stylesheet" href="{% static 'css/calculator.css' %}?v=20261205-1">
+<link rel="stylesheet" href="{% static 'css/production_workspace.css' %}?v=20261208-1">
 {% endblock %}
 
 {% block scripts %}
@@ -158,7 +164,7 @@ persistence layer, and the controller last.
 <script src="{% static 'js/calculator/oneC.js' %}?v=20260817-1"></script>
 <script src="{% static 'js/calculator/journal.js' %}?v=20260817-1"></script>
 <script src="{% static 'js/calculator/api.js' %}?v=20260817-2"></script>
-<script src="{% static 'js/calculator/app.js' %}?v=20261205-1"></script>
+<script src="{% static 'js/calculator/app.js' %}?v=20261208-1"></script>
 {# The calculation inputs come back as they were left: per user, in this browser only. #}
 <script src="{% static 'js/field_memory.js' %}?v=20260925-1"></script>
 {% endblock %}

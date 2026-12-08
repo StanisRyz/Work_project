@@ -1,3 +1,7 @@
 {% load static %}
+{% if service_desktop %}
+<link rel="stylesheet" href="{% static 'css/audit_workspaces.css' %}?v=1" media="(max-width: 950px)">
+{% else %}
 <link rel="stylesheet" href="{% static 'css/audit_workspaces.css' %}?v=1">
+{% endif %}
 <link rel="stylesheet" href="{% static 'css/service_workspaces.css' %}?v=20261207-1">

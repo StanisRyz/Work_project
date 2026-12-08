@@ -3,7 +3,7 @@
 {% block title %}Уведомления · Экосистема качества{% endblock %}
 
 {% block extra_head %}
-{% include 'includes/service_workspace_styles.html' %}
+{% include 'includes/service_workspace_styles.html' with service_desktop=True %}
 {% endblock %}
 
 {% block content %}
@@ -13,14 +13,14 @@
         {% if notification_unread_count %}
         <form method="post" action="{% url 'notifications:mark_all_read' %}">
             {% csrf_token %}
-            <button class="link-button" type="submit">Прочитать все</button>
+            <button class="link-button" type="submit">Отметить все прочитанными</button>
         </form>
         {% endif %}
     </div>
 
     <nav class="notification-filters" aria-label="Фильтр уведомлений">
         <a class="notification-filter{% if selected_filter == 'all' %} notification-filter--active{% endif %}" href="{% url 'notifications:list' %}"{% if selected_filter == 'all' %} aria-current="page"{% endif %}>Все</a>
-        <a class="notification-filter{% if selected_filter == 'unread' %} notification-filter--active{% endif %}" href="{% url 'notifications:list' %}?filter=unread"{% if selected_filter == 'unread' %} aria-current="page"{% endif %}>Непрочитанные{% if notification_unread_count %} ({{ notification_unread_count }}){% endif %}</a>
+        <a class="notification-filter{% if selected_filter == 'unread' %} notification-filter--active{% endif %}" href="{% url 'notifications:list' %}?filter=unread"{% if selected_filter == 'unread' %} aria-current="page"{% endif %}>Непрочитанные{% if notification_unread_count %} <span class="notification-tab-count">{{ notification_unread_count }}</span>{% endif %}</a>
     </nav>
 
     <div class="notification-list">
@@ -28,24 +28,27 @@
         <article class="notification-card{% if not notification.is_read %} notification-card--unread{% endif %}">
             <div class="notification-card__content">
                 <div class="notification-card__meta">
+                    {% if not notification.is_read %}<span class="notification-dot service-desktop-only"><span class="service-sr-only">Непрочитанное уведомление.</span></span>{% endif %}
                     <span>{{ notification.get_event_type_display }}</span>
-                    <time datetime="{{ notification.created_at|date:'c' }}">{{ notification.created_at|date:"d.m.Y H:i" }}</time>
+                    {% include 'notifications/includes/timestamp.html' with layout_class='service-mobile-only' %}
                 </div>
                 <h2><a href="{{ notification.related_url }}">{{ notification.title }}</a></h2>
                 <p class="user-text">{{ notification.message|linebreaksbr }}</p>
                 {% if notification.actor %}<small class="user-text">Инициатор: {{ notification.actor.get_full_name|default:notification.actor.username }}</small>{% endif %}
             </div>
-            <div class="notification-card__actions">
-                {# Caption follows the source: акт, протокол or задача. #}
-                <a class="link-button link-button--secondary link-button--compact" href="{{ notification.related_url }}">{{ notification.related_label }}</a>
-                {% if not notification.is_read %}
-                <form method="post" action="{% url 'notifications:mark_read' notification.pk %}">
-                    {% csrf_token %}
-                    <input type="hidden" name="filter" value="{{ selected_filter }}">
-                    <input type="hidden" name="page" value="{{ page_obj.number }}">
-                    <button class="link-button link-button--muted" type="submit">Прочитано</button>
-                </form>
-                {% endif %}
+            <div class="notification-card__side">
+                {% include 'notifications/includes/timestamp.html' with layout_class='service-desktop-only' %}
+                <div class="notification-card__actions">
+                    <a class="link-button link-button--secondary link-button--compact service-mobile-only" href="{{ notification.related_url }}">{{ notification.related_label }}</a>
+                    {% if not notification.is_read %}
+                        <form method="post" action="{% url 'notifications:mark_read' notification.pk %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="filter" value="{{ selected_filter }}">
+                            <input type="hidden" name="page" value="{{ page_obj.number }}">
+                            <button class="link-button link-button--muted" type="submit">Прочитано</button>
+                        </form>
+                    {% endif %}
+                </div>
             </div>
         </article>
         {% empty %}

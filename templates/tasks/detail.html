@@ -3,7 +3,13 @@
 
 {% block title %}Задача №{{ task.pk }} · Задачи{% endblock %}
 
-{% block extra_head %}{% if task.smk_design_finding_id %}<link rel="stylesheet" href="{% static 'css/protocols.css' %}?v=20261021-125">{% endif %}<link rel="stylesheet" href="{% static 'css/task_workspace.css' %}?v=3">{% endblock %}
+{% block extra_head %}
+{% if task.smk_design_id %}
+<link rel="stylesheet" href="{% static 'css/protocols.css' %}?v=20261021-125">
+{% endif %}
+<link rel="stylesheet" href="{% static 'css/task_workspace.css' %}?v=3">
+<link rel="stylesheet" href="{% static 'css/quality_detail_layout.css' %}">
+{% endblock %}
 {% block content_class %}task-workspace-page{% endblock %}
 {% block content %}
 {% comment %}
@@ -26,7 +32,7 @@ the screen standing empty.
 <div class="act-detail-heading task-detail-heading">
     <a class="act-back-link" href="{% url 'tasks:list' %}{% if list_query %}?{{ list_query }}{% endif %}" aria-label="К списку задач" title="К списку задач"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg></a>
     <div class="act-detail-heading__title task-detail-heading__title">
-        <h1 class="task-context-number">№{{ task.pk }}</h1>
+        <h1 class="task-context-number">Задача №{{ task.pk }}</h1>
         <span class="task-context-type">{{ task_type_label }}</span>
         {% comment %}
         The task's one «Статус»: `describe_task_state()`, not the raw queue
@@ -91,7 +97,7 @@ pill in the heading.
     unnamed source falling through to «Решение протокола» would label an СМК
     measure and a bug report as something they are not.
     {% endcomment %}
-    <span class="task-detail-eyebrow">{% if task.is_act_task %}Корректирующее мероприятие{% elif task.is_act_rejection_task or task.is_act_print_task %}Решение КО{% elif task.smk_design_finding_id %}Несоответствие СМК{% elif task.is_smk_task %}Мероприятие СМК{% elif task.is_bug_task %}Сообщение об ошибке{% else %}Решение протокола{% endif %}</span>
+    <span class="task-detail-eyebrow">{% if task.is_act_task %}Корректирующее мероприятие{% elif task.is_act_rejection_task or task.is_act_print_task %}Решение КО{% elif task.smk_design_id %}Несоответствие СМК{% elif task.is_smk_task %}Мероприятие СМК{% elif task.is_bug_task %}Сообщение об ошибке{% else %}Решение протокола{% endif %}</span>
     <div class="task-detail-statement__text user-text" id="task-statement" data-task-statement>{{ task.task_text|linebreaksbr }}</div>
     <button class="task-expand-text" type="button" data-task-expand aria-expanded="false" aria-controls="task-statement" hidden>Показать полностью</button>
     {% comment %}
@@ -125,7 +131,7 @@ whole trail is «История возвратов».
 separate forms posting to separate endpoints on purpose: a file is optional,
 and a task is still completed with the execution comment and nothing attached.
 {% endcomment %}
-    {% if task.smk_design_finding_id %}
+    {% if task.smk_design_id %}
         {% include 'tasks/includes/smk_design.html' %}
     {% elif can_complete %}
         <form method="post" action="{% url 'tasks:complete' task.pk %}" class="task-detail-execution-card" data-hotkey-submit data-unsaved-guard{% if execution_error %}="dirty"{% endif %}>
@@ -203,29 +209,21 @@ and a task is still completed with the execution comment and nothing attached.
             {% if task.created_by_id %}<div><dt>Поставил</dt><dd>{{ task.created_by|person_name }}</dd></div>{% endif %}
         </dl>
     </section>
-    {% comment %}
-    The attachments card is one include, shared with the board's card panel:
-    the same list (`tasks.presentation.task_attachment_cards()`), the same
-    routes and the same upload and delete forms in both places.
-    {% endcomment %}
-    {% if not task.smk_design_finding_id %}{% include 'tasks/includes/attachments.html' %}{% endif %}
-
     <section class="task-detail-assignee-card">
         <h2>Исполнители</h2>
         {% with assignees=task.assignees.all %}
             {% if assignees %}
 {% comment %}
-                The three parts of an исполнитель row, here and in the expanded
-                list below, in that order: the avatar never shrinks, the name
-                takes the space that is left, and the подразделение keeps its
-                own width and truncates with the full text on its `title`. The
-                classes are what `acts.css` sizes — nothing here is laid out by
-                the order of unclassed spans.
+                The first row and the disclosure use the same structure.
+                On desktop the two-line identity wraps and the disclosure
+                opens in place. Compact screens retain the existing disclosure.
                 {% endcomment %}
                 <div class="task-detail-assignee-primary">
                     <span class="task-detail-assignee-avatar">{{ assignees.0.user|person_initials }}</span>
-                    <span class="task-detail-assignee-name">{{ assignees.0.user|person_name }}</span>
-                    {% if assignees.0.user.userprofile.department %}<span class="task-detail-assignee-role" title="{{ assignees.0.user.userprofile.department }}">{{ assignees.0.user.userprofile.department }}</span>{% endif %}
+                    <div class="task-detail-assignee-person">
+                        <span class="task-detail-assignee-name">{{ assignees.0.user|person_name }}</span>
+                        {% if assignees.0.user.userprofile.department %}<span class="task-detail-assignee-role" title="{{ assignees.0.user.userprofile.department }}">{{ assignees.0.user.userprofile.department }}</span>{% endif %}
+                    </div>
                 </div>
                 <div class="task-detail-assignee-toggle-row">
                     {% if assignees|length > 1 %}
@@ -234,19 +232,17 @@ and a task is still completed with the execution comment and nothing attached.
                                 <svg class="ui-icon task-detail-assignee-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/></svg>
                             </summary>
 {% comment %}
-                            The expanded part of the block, not a menu of its
-                            own: it is positioned against the full-width toggle
-                            row, so it lines up with «Исполнители» above it and
-                            each row has the same space the primary one has. A
-                            long list scrolls vertically inside it; nothing
-                            scrolls sideways.
+                            Compact screens position the expanded list against
+                            the full-width toggle row. Desktop shows it in flow.
                             {% endcomment %}
                             <ul class="task-detail-assignee-popup">
                                 {% for assignee in assignees|slice:"1:" %}
                                 <li>
                                     <span class="task-detail-assignee-avatar">{{ assignee.user|person_initials }}</span>
-                                    <span class="task-detail-assignee-name">{{ assignee.user|person_name }}</span>
-                                    {% if assignee.user.userprofile.department %}<span class="task-detail-assignee-role" title="{{ assignee.user.userprofile.department }}">{{ assignee.user.userprofile.department }}</span>{% endif %}
+                                    <div class="task-detail-assignee-person">
+                                        <span class="task-detail-assignee-name">{{ assignee.user|person_name }}</span>
+                                        {% if assignee.user.userprofile.department %}<span class="task-detail-assignee-role" title="{{ assignee.user.userprofile.department }}">{{ assignee.user.userprofile.department }}</span>{% endif %}
+                                    </div>
                                 </li>
                                 {% endfor %}
                             </ul>
@@ -260,9 +256,16 @@ and a task is still completed with the execution comment and nothing attached.
             {% endif %}
         {% endwith %}
     </section>
+    {% comment %}
+    The attachments card is one include, shared with the board's card panel:
+    the same list (`tasks.presentation.task_attachment_cards()`), the same
+    routes and the same upload and delete forms in both places.
+    {% endcomment %}
+    {% if not task.smk_design_id %}{% include 'tasks/includes/attachments.html' %}{% endif %}
+
 </aside>
 </div>
 
 {% endblock %}
 
-{% block scripts %}<script src="{% static 'js/task_workspace.js' %}?v=2"></script>{% endblock %}
+{% block scripts %}<script src="{% static 'js/task_workspace.js' %}?v=20261208-card"></script>{% endblock %}
