@@ -61,6 +61,15 @@ def guide_index(request):
     })
 
 
+@login_required
+@require_safe
+def guide_basics(request):
+    return render(request, 'guide/basics.html', {
+        'active_page': 'guide', 'header_title': 'Пособие',
+        'start': catalog()[START], 'filter_query': _query(_filters(request)),
+    })
+
+
 def _can_open_work_section(request, route):
     for section in QUICK_ACCESS_SECTIONS:
         if section['url_name'] == route:

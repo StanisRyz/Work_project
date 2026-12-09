@@ -1,8 +1,8 @@
 {% extends 'base.html' %}
 {% load static l10n %}
 {% block title %}{{ scenario.title }} · Пособие{% endblock %}
-{% block extra_head %}<link rel="stylesheet" href="{% static 'css/guide.css' %}?v=2">{% endblock %}
-{% block scripts %}{% if not text_mode %}<script src="{% static 'js/guide.js' %}?v=2" defer></script>{% endif %}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/guide.css' %}?v=3">{% endblock %}
+{% block scripts %}{% if not text_mode %}<script src="{% static 'js/guide.js' %}?v=3" defer></script>{% endif %}{% endblock %}
 {% block content %}
 <div class="guide guide-scenario">
     <nav aria-label="Навигация по пособию" class="guide-local-nav">
@@ -18,6 +18,9 @@
         <p>{{ scenario.summary }}</p>
         {% if not text_mode %}<p class="guide-safe">Учебные снимки. Нажатия не меняют записи в системе.</p>{% endif %}
     </header>
+    {% if scenario.beginner.before %}
+        <div class="guide-before"><strong>Перед началом.</strong> {{ scenario.beginner.before }}</div>
+    {% endif %}
     <div {% if not text_mode %}data-guide-player{% endif %}>
         <div class="guide-player-controls" data-guide-controls hidden>
             <div class="guide-control-group">
@@ -26,7 +29,12 @@
                 <button type="button" class="guide-text-button" data-guide-restart>Сначала</button>
                 <button type="button" class="guide-text-button" data-guide-summary>Итог</button>
             </div>
-            <span data-guide-count class="guide-step-count" role="status"></span>
+            <div class="guide-control-group">
+                {% if scenario.has_practice %}
+                    <button type="button" class="link-button link-button--secondary" data-guide-practice aria-pressed="false">Попробовать самому <span aria-hidden="true">· включено</span></button>
+                {% endif %}
+                <span data-guide-count class="guide-step-count"></span>
+            </div>
         </div>
         <div class="guide-catalogue guide-reading">
             <nav class="guide-toc" aria-label="Оглавление сценария">
@@ -37,6 +45,7 @@
                 <a href="#guide-result" data-guide-jump="{{ scenario.steps|length }}">Итог</a>
             </nav>
             <div class="guide-steps">
+                {% if not text_mode %}<p class="guide-feedback" data-guide-feedback role="status"></p>{% endif %}
                 {% for step in scenario.steps %}
                     <article class="guide-step{% if text_mode or not step.shot %} guide-step--text{% endif %}" data-guide-step
                              aria-labelledby="guide-step-{{ forloop.counter }}">
@@ -44,24 +53,51 @@
                             {% if step.actor %}<p class="guide-actor">{{ step.actor }}</p>{% endif %}
                             <h2 id="guide-step-{{ forloop.counter }}" tabindex="-1">{{ forloop.counter }}. {{ step.title }}</h2>
                             <p>{{ step.body }}</p>
+                            {% if step.beginner.expected %}
+                                <div class="guide-expected" data-guide-expected>
+                                    <strong>Что должно получиться</strong><p>{{ step.beginner.expected }}</p>
+                                </div>
+                            {% endif %}
                             {% if step.checks %}
                                 <ul>{% for check in step.checks %}<li>{{ check }}</li>{% endfor %}</ul>
                             {% endif %}
                             {% if step.handoff %}
                                 <div class="guide-handoff"><strong>Что произойдёт дальше</strong><p>{{ step.handoff }}</p></div>
                             {% endif %}
+                            {% if step.beginner.if_stuck %}
+                                <details class="guide-help">
+                                    <summary>Если не получается</summary>
+                                    <p>{{ step.beginner.if_stuck }}</p>
+                                </details>
+                            {% endif %}
+                            {% if not text_mode and not step.shot %}
+                                <p data-guide-practice-prompt hidden>У этого шага текстовая инструкция. Прочитайте её и нажмите «Дальше».</p>
+                            {% endif %}
                         </div>
                         {% if step.shot and not text_mode %}
                             <figure class="guide-illustration">
-                                <div class="guide-frame">
+                                <div class="guide-practice-prompt" data-guide-practice-prompt hidden>
+                                    {% if step.practice_target %}
+                                        <p>Найдите на снимке нужный элемент и нажмите на него.</p>
+                                        <button type="button" class="guide-text-button" data-guide-hint aria-expanded="false"
+                                                aria-controls="guide-target-{{ forloop.counter }}">Показать подсказку</button>
+                                    {% else %}
+                                        <p>Посмотрите на снимок и нажмите «Дальше».</p>
+                                    {% endif %}
+                                </div>
+                                <div class="guide-frame" data-guide-frame>
                                     <img src="{% static step.shot.path %}" alt="{{ step.shot.alt }}" width="{{ step.shot.width|unlocalize }}"
                                          height="{{ step.shot.height|unlocalize }}"{% if not forloop.first %} loading="lazy"{% endif %} decoding="async">
-                                    <button type="button" class="guide-hotspot" data-guide-hotspot hidden
-                                            style="--spot-x:{{ step.shot.x|unlocalize }}%;--spot-y:{{ step.shot.y|unlocalize }}%;--spot-w:{{ step.shot.w|unlocalize }}%;--spot-h:{{ step.shot.h|unlocalize }}%"
-                                            aria-label="Попробовать на снимке. {{ step.shot.target }}"></button>
+                                    {% if step.practice_target %}
+                                        <button type="button" class="guide-hotspot" data-guide-hotspot hidden
+                                                style="--spot-x:{{ step.shot.x|unlocalize }}%;--spot-y:{{ step.shot.y|unlocalize }}%;--spot-w:{{ step.shot.w|unlocalize }}%;--spot-h:{{ step.shot.h|unlocalize }}%"
+                                                aria-label="Попробовать на снимке. {{ step.shot.target }}"></button>
+                                    {% endif %}
                                 </div>
                                 <figcaption>
-                                    <span>{{ step.shot.target }}</span>
+                                    {% if step.practice_target %}
+                                        <span id="guide-target-{{ forloop.counter }}" data-guide-target>{{ step.shot.target }}</span>
+                                    {% endif %}
                                     <button type="button" class="guide-text-button" data-guide-enlarge hidden>Увеличить снимок</button>
                                 </figcaption>
                             </figure>

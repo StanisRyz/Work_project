@@ -1,17 +1,26 @@
 {% extends 'base.html' %}
 {% load static %}
-{% block extra_head %}<link rel="stylesheet" href="{% static 'css/guide.css' %}?v=2">{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/guide.css' %}?v=3">{% endblock %}
 {% block content %}
 <div class="guide">
     <header class="guide-intro">
         <h1>Пособие</h1>
     </header>
-    {% if not filtered %}
-        <div class="guide-start">
-            <div><h2>{{ start.title }}</h2><p>{{ start.summary }}</p></div>
-            <a class="link-button" href="{% url 'guide:scenario' start.slug %}">Начать знакомство</a>
-        </div>
-    {% endif %}
+    <div class="guide-starts">
+        <section class="guide-start" aria-labelledby="guide-start-basics">
+            <div>
+                <h2 id="guide-start-basics">Первый раз за компьютером</h2>
+                <p>Потренируйтесь нажимать кнопки, вводить текст и искать нужное в списке.</p>
+            </div>
+            <a class="link-button link-button--secondary" href="{% url 'guide:basics' %}{{ filter_query }}">Основы работы</a>
+        </section>
+        {% if not filtered %}
+            <section class="guide-start" aria-labelledby="guide-start-system">
+                <div><h2 id="guide-start-system">{{ start.title }}</h2><p>{{ start.summary }}</p></div>
+                <a class="link-button" href="{% url 'guide:scenario' start.slug %}">Начать знакомство</a>
+            </section>
+        {% endif %}
+    </div>
     <form class="guide-filter" method="get" action="{% url 'guide:index' %}" role="search" aria-label="Поиск по пособию">
         <div class="guide-filter-field">
             <label for="guide-query">Поиск по пособию</label>

@@ -1,0 +1,73 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Первый раз за компьютером · Пособие{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/guide.css' %}?v=3">{% endblock %}
+{% block scripts %}<script src="{% static 'js/guide.js' %}?v=3" defer></script>{% endblock %}
+{% block content %}
+<div class="guide guide-basics" data-guide-basics>
+    <nav aria-label="Навигация по пособию" class="guide-local-nav">
+        <a href="{% url 'guide:index' %}{{ filter_query }}">{% if filter_query %}← Результаты поиска{% else %}← Все сценарии{% endif %}</a>
+    </nav>
+    <header class="guide-intro">
+        <h1>Первый раз за компьютером</h1>
+        <p>Попробуйте три действия, которые пригодятся в системе. Введённый текст остаётся на этой странице до её закрытия.</p>
+    </header>
+    <div class="guide-basics-layout">
+        <section class="guide-basics-card" aria-labelledby="guide-basics-instructions">
+            <h2 id="guide-basics-instructions">Как это сделать</h2>
+            <ol class="guide-basics-steps">
+                <li data-guide-basic-direction>
+                    <strong>Нажать кнопку</strong>
+                    <p>Наведите стрелку мыши на кнопку, один раз нажмите левую кнопку мыши и отпустите её. С клавиатуры нажимайте <kbd>Tab</kbd>, пока рамка не окажется на нужной кнопке, затем нажмите <kbd>Enter</kbd>.</p>
+                </li>
+                <li data-guide-basic-direction>
+                    <strong>Ввести текст</strong>
+                    <p>Нажмите в белом поле и проверьте, что внутри мигает черта. Наберите слово. Стереть последнюю букву можно клавишей <kbd>Backspace</kbd>.</p>
+                </li>
+                <li data-guide-basic-direction>
+                    <strong>Найти пункт ниже</strong>
+                    <p>Наведите стрелку мыши на список и покрутите колёсико вниз. С клавиатуры перейдите к списку клавишей <kbd>Tab</kbd> и нажмите <kbd>End</kbd>, чтобы увидеть конец списка.</p>
+                </li>
+            </ol>
+            <p class="guide-basics-fallback" data-guide-basics-fallback>Здесь доступна памятка. Попробуйте перейти клавишей <kbd>Tab</kbd> к ссылке ниже и открыть стартовую инструкцию клавишей <kbd>Enter</kbd>.</p>
+        </section>
+        <section class="guide-basics-card guide-basics-exercise" data-guide-basics-exercise hidden aria-labelledby="guide-basics-exercise">
+            <h2 id="guide-basics-exercise">Потренируйтесь</h2>
+            <div class="guide-basic-stage" data-guide-basic-stage>
+                <p>Нажмите учебную кнопку «Начать упражнение».</p>
+                <button class="link-button" type="button" data-guide-basic-start>Начать упражнение</button>
+            </div>
+            <div class="guide-basic-stage" data-guide-basic-stage hidden>
+                <p>Кнопка сработала. Теперь напечатайте пробное слово.</p>
+                <label for="guide-basic-word">Введите слово «маяк»</label>
+                <input type="text" id="guide-basic-word" data-guide-basic-word maxlength="40" autocomplete="off" spellcheck="false"
+                       aria-describedby="guide-basic-word-help guide-basic-feedback">
+                <p class="guide-basic-note" id="guide-basic-word-help">Если набираются латинские буквы, выберите «РУС» в меню языка на панели компьютера.</p>
+                <button class="link-button" type="button" data-guide-basic-check>Проверить слово</button>
+            </div>
+            <div class="guide-basic-stage" data-guide-basic-stage hidden>
+                <p id="guide-basic-list-label">Слово принято. Прокрутите список до конца и нажмите «Финиш».</p>
+                <div class="guide-basic-scroll" data-guide-basic-scroll role="region" tabindex="0" aria-label="Учебный список"
+                     aria-describedby="guide-basic-list-label">
+                    <ul>
+                        <li>Берег</li>
+                        <li>Лодка</li>
+                        <li>Буй</li>
+                        <li>Пристань</li>
+                        <li>Парус</li>
+                        <li>Маяк</li>
+                        <li><button class="link-button" type="button" data-guide-basic-finish>Финиш</button></li>
+                    </ul>
+                </div>
+            </div>
+            <div class="guide-basic-stage" data-guide-basic-stage hidden>
+                <h3 data-guide-basic-complete tabindex="-1">Упражнение пройдено</h3>
+                <p>Вы нажали кнопку, ввели слово и нашли последний пункт списка.</p>
+                <button class="link-button link-button--secondary" type="button" data-guide-basic-retry>Попробовать снова</button>
+            </div>
+            <p class="guide-feedback" id="guide-basic-feedback" role="status" data-guide-basic-feedback></p>
+        </section>
+    </div>
+    <p class="guide-basics-next"><a href="{% url 'guide:scenario' start.slug %}{{ filter_query }}">Открыть инструкцию «{{ start.title }}»</a></p>
+</div>
+{% endblock %}

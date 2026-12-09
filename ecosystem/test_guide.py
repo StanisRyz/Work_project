@@ -1,9 +1,12 @@
 import json
+from copy import deepcopy
+from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.contrib.staticfiles import finders
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
+from django.utils.html import escape
 
 from accounts.models import UserProfile
 from acts.models import Act, ActHistoryEvent
@@ -11,7 +14,7 @@ from notifications.models import Notification
 from smk.models import SmkSource
 from tasks.models import Task
 
-from .guide_catalog import ROLES, WORK, ROOT, catalog
+from .guide_catalog import ROLES, ROOT, WORK, catalog, search_words
 
 
 class GuideCatalogTests(SimpleTestCase):
@@ -30,12 +33,26 @@ class GuideCatalogTests(SimpleTestCase):
             with self.subTest(slug=slug):
                 self.assertTrue(set(scenario['roles']) <= ROLES.keys())
                 self.assertTrue(set(scenario['related']) <= scenarios.keys())
+                if 'before' in scenario.get('beginner', {}):
+                    before = scenario['beginner']['before']
+                    self.assertIsInstance(before, str)
+                    self.assertTrue(before.strip())
+                    self.assertTrue(set(search_words(before)) <= scenario['search_words'])
                 if scenario.get('live'):
                     self.assertTrue(reverse(scenario['live']['url']).startswith('/'))
                 self.assertGreaterEqual(len(scenario['steps']), 3)
                 for step in scenario['steps']:
                     shot = step['shot']
                     self.assertTrue(step['body'])
+                    beginner = step.get('beginner', {})
+                    for key in ('expected', 'if_stuck'):
+                        if key in beginner:
+                            value = beginner[key]
+                            self.assertIsInstance(value, str)
+                            self.assertTrue(value.strip())
+                            self.assertTrue(set(search_words(value)) <= scenario['search_words'])
+                    if 'practice' in beginner:
+                        self.assertIsInstance(beginner['practice'], bool)
                     if not shot:
                         continue
                     self.assertTrue(shot['alt'] and shot['target'])
@@ -59,7 +76,7 @@ class GuidePageTests(TestCase):
     def test_navigation_and_guide_are_available_to_any_signed_in_employee(self):
         index = reverse('guide:index')
         scenario = reverse('guide:scenario', args=['act-ko'])
-        for url in (index, scenario):
+        for url in (index, reverse('guide:basics'), scenario):
             self.assertRedirects(self.client.get(url), f"{reverse('accounts:login')}?next={url}")
         for user in (self.employee, self.no_role):
             self.client.force_login(user)
@@ -68,6 +85,19 @@ class GuidePageTests(TestCase):
             self.assertContains(response, 'Пособие')
             self.assertContains(response, 'Проработать акт РЛ через Решение и Анализ')
             self.assertContains(self.client.get(scenario), 'Учебные снимки')
+
+    def test_basics_is_linked_from_the_catalog_and_keeps_search_context(self):
+        self.client.force_login(self.no_role)
+        index = reverse('guide:index')
+        basics = reverse('guide:basics')
+        first_day = reverse('guide:scenario', args=['first-day'])
+        self.assertContains(self.client.get(index, {'q': 'маяк'}), f'href="{basics}?q=')
+        response = self.client.get(basics + '?work=tasks')
+        self.assertContains(response, 'Первый раз за компьютером')
+        self.assertContains(response, f'href="{index}?work=tasks"')
+        self.assertContains(response, f'href="{first_day}?work=tasks"')
+        self.assertContains(response, 'data-guide-basics-fallback')
+        self.assertContains(response, 'data-guide-basic-scroll role="region" tabindex="0"')
 
     def test_each_profile_role_can_read_the_same_guide(self):
         self.client.force_login(self.employee)
@@ -134,11 +164,31 @@ class GuidePageTests(TestCase):
         self.assertNotContains(text, '/static/images/guide/')
         self.assertEqual(self.client.get(reverse('guide:scenario', args=['unknown'])).status_code, 404)
 
+    def test_beginner_details_are_escaped_in_both_modes_and_observation_keeps_its_picture(self):
+        self.client.force_login(self.employee)
+        scenarios = deepcopy(catalog())
+        scenario = scenarios['smk-delegate']
+        scenario['beginner'] = {'before': '<em>Подготовка</em>'}
+        first = scenario['steps'][0]
+        first['beginner'] = {'expected': '<em>Результат</em>', 'if_stuck': '<em>Помощь</em>', 'practice': False}
+        first['practice_target'] = False
+        url = reverse('guide:scenario', args=[scenario['slug']])
+        with patch('ecosystem.guide_views.catalog', return_value=scenarios):
+            for mode in ('', 'text'):
+                response = self.client.get(url, {'mode': mode})
+                for phrase in (scenario['beginner']['before'], first['beginner']['expected'], first['beginner']['if_stuck']):
+                    self.assertContains(response, escape(phrase), count=1)
+                    self.assertNotContains(response, phrase)
+            response = self.client.get(url)
+            self.assertContains(response, f'src="/static/{first["shot"]["path"]}"')
+            self.assertContains(response, 'Посмотрите на снимок и нажмите «Дальше»')
+            self.assertNotContains(response, 'id="guide-target-1"')
+
     def test_training_routes_are_read_only(self):
         self.client.force_login(self.employee)
         objects = (Act, ActHistoryEvent, Task, SmkSource, Notification)
         before = [model.objects.count() for model in objects]
-        for url in (reverse('guide:index'), reverse('guide:scenario', args=['admin-named'])):
+        for url in (reverse('guide:index'), reverse('guide:basics'), reverse('guide:scenario', args=['admin-named'])):
             self.assertEqual(self.client.get(url).status_code, 200)
             self.assertEqual(self.client.head(url).status_code, 200)
             self.assertEqual(self.client.post(url, {'enabled': 'on'}).status_code, 405)
