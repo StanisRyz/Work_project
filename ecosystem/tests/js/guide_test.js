@@ -33,15 +33,24 @@ function fixture(hash = '') {
     const dialog = element({'[data-guide-close]': close, '[data-guide-large]': large});
     dialog.showModal = () => { dialog.open = true; };
     dialog.close = () => { dialog.open = false; dialog.fire('close'); };
-    const controls = Object.fromEntries(['controls', 'back', 'next', 'restart', 'summary', 'count']
+    const controls = Object.fromEntries(['controls', 'back', 'next', 'restart', 'summary', 'count', 'practice', 'feedback']
         .map((key) => ['[data-guide-' + key + ']', element()]));
-    const buildStep = () => element({
-        h2: element(),
-        '[data-guide-hotspot]': element(),
-        '[data-guide-enlarge]': element(),
-        img: {currentSrc: '/static/images/guide/sample.webp', alt: 'Учебный снимок'},
-    });
-    const steps = [buildStep(), buildStep(), element({h2: element()})];
+    const buildStep = (withTarget = true) => {
+        const hint = element();
+        hint.setAttribute('aria-expanded', 'false');
+        return element({
+            h2: element(),
+            '[data-guide-practice-prompt]': element(),
+            '[data-guide-expected]': element({p: {textContent: 'Открылась учебная запись.'}}),
+            '[data-guide-hotspot]': withTarget ? element() : null,
+            '[data-guide-frame]': element(),
+            '[data-guide-target]': element(),
+            '[data-guide-hint]': withTarget ? hint : null,
+            '[data-guide-enlarge]': element(),
+            img: {currentSrc: '/static/images/guide/sample.webp', alt: 'Учебный снимок'},
+        });
+    };
+    const steps = [buildStep(), buildStep(false), element({h2: element()})];
     const player = element({...controls, '[data-guide-dialog]': dialog});
     const jumps = ['#guide-step-1', '#guide-step-2', '#guide-result'].map((href) => {
         const link = element();
@@ -111,4 +120,48 @@ test('the outline opens a direct step and follows accessible selection', () => {
     assert.equal(current(), 2);
     assert.equal(jumps[1].getAttribute('aria-current'), undefined);
     assert.equal(jumps[2].getAttribute('aria-current'), 'step');
+});
+
+test('independent practice holds a wrong click and reveals the target on demand', () => {
+    const {current, control, steps} = fixture();
+    const part = (key) => steps[0].querySelector('[data-guide-' + key + ']');
+    const practice = control('practice');
+    const feedback = control('feedback');
+    practice.fire('click');
+    assert.equal(practice.getAttribute('aria-pressed'), 'true');
+    assert.equal(part('target').hidden, true);
+    assert.equal(part('expected').hidden, true);
+    assert.equal(part('hotspot').hidden, false);
+
+    part('frame').fire('click');
+    assert.equal(current(), 0);
+    assert.match(feedback.textContent, /Попробуйте ещё раз/);
+    part('hint').fire('click');
+    assert.equal(part('hint').getAttribute('aria-expanded'), 'true');
+    assert.equal(part('target').hidden, false);
+    assert.equal(part('expected').hidden, false);
+    part('hint').fire('click');
+    assert.equal(part('expected').hidden, true);
+
+    part('hotspot').fire('click');
+    assert.equal(current(), 1);
+    assert.equal(feedback.textContent, 'Верно. Открылась учебная запись.');
+    assert.equal(feedback.getAttribute('data-guide-feedback-kind'), 'success');
+    assert.equal(steps[1].querySelector('h2').focused, true);
+    assert.equal(steps[1].querySelector('[data-guide-practice-prompt]').hidden, false);
+    assert.equal(steps[1].querySelector('[data-guide-expected]').hidden, false);
+    assert.equal(steps[1].querySelector('[data-guide-enlarge]').hidden, false);
+
+    control('back').fire('click');
+    assert.equal(part('hint').getAttribute('aria-expanded'), 'false');
+    practice.fire('click');
+    assert.equal(practice.getAttribute('aria-pressed'), 'false');
+    assert.equal(part('target').hidden, false);
+    assert.equal(part('expected').hidden, false);
+    control('next').fire('click');
+    control('next').fire('click');
+    assert.equal(current(), 2);
+    practice.fire('click');
+    assert.equal(current(), 0);
+    assert.equal(part('target').hidden, true);
 });

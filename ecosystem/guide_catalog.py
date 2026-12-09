@@ -72,13 +72,18 @@ def catalog():
         search_parts = [
             scenario['title'], scenario['summary'], scenario['work_label'],
             *scenario['role_labels'], *scenario.get('keywords', ()),
+            scenario.get('beginner', {}).get('before', ''),
         ]
         for step in scenario['steps']:
             frame = step.get('frame')
             step['shot'] = frames[frame] if frame else None
+            beginner = step.get('beginner', {})
+            step['practice_target'] = bool(frame) and beginner.get('practice') is not False
             search_parts.extend((
                 step['title'], step['body'], *step.get('checks', ()), step.get('handoff', ''),
+                beginner.get('expected', ''), beginner.get('if_stuck', ''),
             ))
         scenario['has_frames'] = any(step['shot'] for step in scenario['steps'])
+        scenario['has_practice'] = any(step['practice_target'] for step in scenario['steps'])
         scenario['search_words'] = set(search_words(' '.join(search_parts)))
     return {scenario['slug']: scenario for scenario in scenarios}
