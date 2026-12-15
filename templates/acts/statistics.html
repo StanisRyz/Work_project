@@ -1,0 +1,153 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Статистика актов · Экосистема качества{% endblock %}
+{% block extra_head %}
+    <link rel="stylesheet" href="{% static 'css/act_workspace.css' %}?v=4">
+    <link rel="stylesheet" href="{% static 'css/registry-view-switch.css' %}">
+    <link rel="stylesheet" href="{% static 'css/act_statistics.css' %}?v=2">
+{% endblock %}
+{% block content_class %}page-container--act-registry act-statistics{% endblock %}
+
+{% block content %}
+<h1 class="act-registry-a11y">Статистика актов</h1>
+{% url 'acts:list' as registry_url %}
+{% include 'acts/includes/registry_tabs.html' %}
+
+<div class="act-stats-panel act-stats-period">
+    <h2>Период</h2>
+    <nav class="registry-view-switch" aria-label="С начала периода по сегодня">
+        <a class="registry-view-switch__link" href="?period=month"{% if period.preset == 'month' %} aria-current="true"{% endif %}>Месяц</a>
+        <a class="registry-view-switch__link" href="?period=quarter"{% if period.preset == 'quarter' %} aria-current="true"{% endif %}>Квартал</a>
+        <a class="registry-view-switch__link" href="?period=year"{% if period.preset == 'year' %} aria-current="true"{% endif %}>Год</a>
+    </nav>
+    <form method="get" class="filter-form" aria-label="Свой период">
+        <label>С <input type="date" name="start" value="{{ period.start|date:'Y-m-d' }}" required></label>
+        <label>По <input type="date" name="end" value="{{ period.end|date:'Y-m-d' }}" required></label>
+        <button type="submit" class="link-button link-button--secondary">Показать</button>
+    </form>
+</div>
+
+{% if period.error %}
+    <p class="act-stats-panel act-stats-error" role="alert">{{ period.error }}</p>
+{% else %}
+    {% with charts=stats.charts previous=stats.charts.previous %}
+    <section class="act-stats-summary" aria-label="Показатели за период">
+        <div class="act-stats-panel" data-series="created">
+            <h2>Создано актов</h2>
+            <strong>{{ stats.created }}</strong>
+            {% if previous %}<span class="act-stats-before">Было {{ previous.created }}</span>{% endif %}
+            <p class="act-stats-note">Включая архивные</p>
+        </div>
+        <div class="act-stats-panel" data-series="analyses">
+            <h2>Выполнено анализов ТО</h2>
+            <strong>{{ stats.analyses }}</strong>
+            {% if previous %}<span class="act-stats-before">Было {{ previous.analyses }}</span>{% endif %}
+            <p class="act-stats-note">Актов с анализом <b>{{ stats.analysed_acts }}</b></p>
+        </div>
+        <div class="act-stats-panel" data-series="decisions">
+            <h2>Принято решений по дефектам</h2>
+            <strong>{{ stats.decisions }}</strong>
+            {% if previous %}<span class="act-stats-before">Было {{ previous.decisions }}</span>{% endif %}
+            <p class="act-stats-note">Актов с решением <b>{{ stats.decided_acts }}</b></p>
+        </div>
+    </section>
+    <div class="act-stats-help act-stats-note">
+        {% if previous %}<span>Сравнение с предыдущим периодом <b>{{ previous.start }}{% if previous.end != previous.start %} – {{ previous.end }}{% endif %}</b></span>{% endif %}
+        <details>
+            <summary>Как считаются показатели</summary>
+            <p>Анализы и решения учитываются по дате внесения, даже если акт создан раньше. Повторные внесения считаются отдельно.</p>
+            <p>В диаграмме каждый созданный акт учтён один раз. В подробной разбивке он учтён в каждом указанном цехе. Дефекты считаются по записям в акте.</p>
+            <p>Для сравнения взято столько же календарных дней до начала периода. Если прежнее значение равно нулю, процент изменения не рассчитывается.</p>
+        </details>
+    </div>
+    {% if stats.created or stats.analyses or stats.decisions %}
+        <div class="act-stats-charts" hidden>
+            <section class="act-stats-panel">
+                <header class="act-stats-heading">
+                    <h2>Динамика</h2>
+                    <span class="act-stats-note">{% if charts.unit == 'год' %}По годам{% else %}Шаг — {{ charts.unit }}{% endif %}</span>
+                </header>
+                <div class="act-stats-series" role="group" aria-label="Линии графика">
+                    <button type="button" data-series="created" aria-pressed="true">Акты</button>
+                    <button type="button" data-series="analyses" aria-pressed="true">Анализы</button>
+                    <button type="button" data-series="decisions" aria-pressed="true">Решения</button>
+                </div>
+                <div class="act-stats-plot">
+                    <svg aria-hidden="true"></svg>
+                    <div class="act-stats-guide" hidden></div>
+                    <div class="act-stats-tooltip" hidden></div>
+                    <input type="range" min="0" value="0" aria-label="Значения графика по датам">
+                </div>
+            </section>
+            <section class="act-stats-panel">
+                <h2>Акты по цехам</h2>
+                {% if stats.created %}
+                    <div class="act-stats-distribution">
+                        <div class="act-stats-ring" aria-hidden="true">
+                            <svg viewBox="0 0 120 120"></svg>
+                            <div><strong>{{ stats.created }}</strong><span>Всего актов</span></div>
+                        </div>
+                        <div class="act-stats-legend" role="group" aria-label="Выделить цех на диаграмме">
+                            {% for item in charts.distribution %}
+                                <button type="button" aria-pressed="false">
+                                    <span class="user-text">{{ item.label }}</span><b>{{ item.count }}</b><span></span>
+                                </button>
+                            {% endfor %}
+                        </div>
+                    </div>
+                {% else %}
+                    <p class="act-stats-note">За выбранный период новых актов нет.</p>
+                {% endif %}
+            </section>
+        </div>
+    {% else %}
+        <p class="act-stats-panel">За выбранный период нет новых актов, анализов и решений.</p>
+    {% endif %}
+
+    {% if stats.created %}
+        <div class="act-stats-breakdown">
+            <section class="act-stats-panel">
+                <h2>Топ-10 дефектов</h2>
+                <p class="act-stats-note">По числу записей во всех созданных актах</p>
+                {% for defect in charts.top_defects %}
+                    <div class="act-stats-bar">
+                        <span class="user-text">{{ defect.label }}</span>
+                        <b>{{ defect.count }}</b>
+                        <div aria-hidden="true"><div style="width: {% widthratio defect.count charts.top_defects.0.count 100 %}%"></div></div>
+                    </div>
+                {% empty %}
+                    <p>В созданных актах нет дефектов.</p>
+                {% endfor %}
+            </section>
+            <section>
+                <h2>Дефекты по цехам</h2>
+                {% for workshop in stats.workshops %}
+                    <section class="act-stats-panel act-stats-shop">
+                        <header>
+                            <h3>{{ workshop.label }}</h3>
+                            <span>Актов <b>{{ workshop.act_count }}</b></span>
+                            <span>Дефектов <b>{{ workshop.defect_count }}</b></span>
+                        </header>
+                        {% for defect in workshop.defects|slice:':3' %}
+                            <div class="act-stats-row"><span class="user-text">{{ defect.label }}</span><b>{{ defect.count }}</b></div>
+                        {% endfor %}
+                        {% if workshop.defects|length > 3 %}
+                            <details>
+                                <summary>Остальные виды дефектов ({{ workshop.defects|length|add:'-3' }})</summary>
+                                {% for defect in workshop.defects|slice:'3:' %}
+                                    <div class="act-stats-row"><span class="user-text">{{ defect.label }}</span><b>{{ defect.count }}</b></div>
+                                {% endfor %}
+                            </details>
+                        {% endif %}
+                    </section>
+                {% endfor %}
+            </section>
+        </div>
+    {% endif %}
+    {{ charts|json_script:"act-stats-data" }}
+    {% endwith %}
+{% endif %}
+{% endblock %}
+{% block scripts %}
+    <script src="{% static 'js/act_statistics.js' %}"></script>
+{% endblock %}

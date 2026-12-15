@@ -49,10 +49,12 @@ from .permissions import (
 from .permissions import can_add_attachment, can_clear_all_acts, can_close_act, can_contribute_to_act, can_create_act, can_delete_attachment, can_download_attachment, can_edit_act, can_view_act
 from .selectors import (
     build_act_list_state,
+    build_act_statistics_state,
     build_route_steps,
     route_definition,
     get_act_comments,
     get_history_events,
+    attach_archive_tasks,
     get_related_tasks,
     group_history_events,
 )
@@ -81,19 +83,23 @@ from .workshops import client_config as workshop_client_config
 from .workshops import get_profile as get_workshop_profile
 
 
-def _act_registry_page(state, params):
+def _act_registry_page(state, params, user):
     """Paginate authorized results only. Export uses the complete filtered queryset."""
     acts = state['acts'] if state['sort'] else state['acts'].order_by('-created_at', '-pk')
     page = Paginator(acts, 30).get_page(params.get('page'))
     grouped = params.get('layout') == 'stage' or (
         not state['sort'] and params.get('layout') != 'flat'
     )
+    if state['scope'] == 'archive':
+        attach_archive_tasks(page.object_list, user)
     groups = {}
     for act in page:
         act.preview_route = build_route_steps(act)
         label = (act.status_id, act.workflow_status_label) if grouped else (None, '')
         groups.setdefault(label, []).append(act)
     return {**state, 'acts': page.object_list, 'act_page': page,
+            'archive_tasks_enabled': state['scope'] == 'archive',
+            'flat_archive_tasks': state['scope'] == 'archive' and not grouped,
             'act_groups': groups, 'grouped_by_stage': grouped}
 
 
@@ -103,7 +109,17 @@ def act_list(request):
     if request.GET.get('export') == 'xlsx':
         return _export_act_registry(state)
     return render(request, 'acts/list.html', {
-        'active_page': 'acts', 'header_title': 'Акты', **_act_registry_page(state, request.GET),
+        'active_page': 'acts', 'header_title': 'Акты', **_act_registry_page(state, request.GET, request.user),
+    })
+
+
+@login_required
+@require_GET
+def act_statistics(request):
+    return render(request, 'acts/statistics.html', {
+        'active_page': 'acts',
+        'header_title': 'Акты',
+        **build_act_statistics_state(request.user, request.GET),
     })
 
 
@@ -141,7 +157,7 @@ def act_list_fragment(request):
     The scope and every filter are re-evaluated server-side for `request.user`;
     no user parameter is accepted and a GET never changes anything.
     """
-    state = _act_registry_page(build_act_list_state(request.user, request.GET), request.GET)
+    state = _act_registry_page(build_act_list_state(request.user, request.GET), request.GET, request.user)
     return _fragment_response(
         {
             'kpis_html': render_to_string(

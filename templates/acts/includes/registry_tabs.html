@@ -1,0 +1,21 @@
+{% load registry %}
+<div class="act-registry-toolbar act-registry-toolbar--list"{% if scope != 'statistics' %} data-registry-memory="acts:{{ request.user.pk }}" data-registry-preserve-history{% endif %}>
+    <nav class="act-registry-tabs" aria-label="Область списка актов">
+        <a class="act-registry-tabs__link{% if scope == 'my' %} act-registry-tabs__link--active{% endif %}" href="{{ registry_url }}?scope=my">Мои акты <span class="tab-count">{{ tab_counts.my }}</span></a>
+        <a class="act-registry-tabs__link{% if scope == 'all' %} act-registry-tabs__link--active{% endif %}" href="{{ registry_url }}?scope=all">Все акты <span class="tab-count">{{ tab_counts.all }}</span></a>
+        <a class="act-registry-tabs__link{% if scope == 'archive' %} act-registry-tabs__link--active{% endif %}" href="{{ registry_url }}?scope=archive">Архив <span class="tab-count">{{ tab_counts.archive }}</span></a>
+        <a class="act-registry-tabs__link{% if scope == 'statistics' %} act-registry-tabs__link--active{% else %} act-registry-desktop{% endif %}" href="{% url 'acts:statistics' %}"{% if scope == 'statistics' %} aria-current="page"{% endif %}>Статистика</a>
+    </nav>
+    <div class="act-registry-toolbar__actions">
+        {% if scope != 'statistics' %}
+            <div class="act-registry-desktop">
+                {% query_with layout='flat' page=act_page.number as flat_url %}
+                {% query_with layout='stage' page=act_page.number as grouped_url %}
+                {% include 'includes/registry_view_switch.html' with flat_url=flat_url grouped_url=grouped_url grouped_label='По этапам' is_grouped=grouped_by_stage only %}
+            </div>
+        {% endif %}
+        {% if can_create %}
+            <a class="link-button" href="{% url 'acts:create' %}"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Создать акт</a>
+        {% endif %}
+    </div>
+</div>

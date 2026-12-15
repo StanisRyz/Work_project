@@ -7,6 +7,7 @@ app_name = 'acts'
 
 urlpatterns = [
     path('', views.act_list, name='list'),
+    path('statistics/', views.act_statistics, name='statistics'),
     path('list-fragment/', views.act_list_fragment, name='list_fragment'),
     path('create/', views.act_create, name='create'),
     path('<int:pk>/', views.act_detail, name='detail'),

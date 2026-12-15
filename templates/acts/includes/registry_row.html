@@ -13,4 +13,38 @@
         <td class="act-registry-status">{% include 'acts/includes/status_badge.html' with status=act.status registry_clamp=True %}</td>
     {% endif %}
     <td class="act-registry-due"{% if act.due_date and not act.status.is_final %} title="{{ act.due_date|due_hint }}"{% endif %}>{% if act.due_date %}{% include 'includes/due_date.html' with date=act.due_date done=act.status.is_final %}{% else %}—{% endif %}</td>
+    {% if show_tasks %}
+        <td class="act-tasks-cell" data-no-row-url>
+            {% if act.archive_tasks %}
+                {% with total=act.archive_tasks|length %}
+                    <button class="act-tasks-toggle" type="button" data-act-tasks-toggle hidden
+                            aria-expanded="false" aria-controls="act-tasks-{{ act.pk }}"
+                            aria-label="Задачи акта {{ act.number|default:'б/н' }}, выполнено {{ act.tasks_done }} из {{ total }}">
+                        <span>{{ act.tasks_done }} из {{ total }}</span>
+                        <span class="act-tasks-bar" aria-hidden="true"><span style="width: {% widthratio act.tasks_done total 100 %}%"></span></span>
+                        <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/></svg>
+                    </button>
+                    <noscript><a class="table-link" href="{% url 'acts:detail' act.pk %}?tab=activities">{{ act.tasks_done }} из {{ total }}</a></noscript>
+                {% endwith %}
+            {% else %}—{% endif %}
+        </td>
+    {% endif %}
 </tr>
+{% if show_tasks and act.archive_tasks %}
+    <tr class="act-tasks-row" id="act-tasks-{{ act.pk }}" hidden>
+        <td colspan="{% if desktop_group %}6{% else %}8{% endif %}">
+            <section class="act-tasks-panel">
+                <h2>Задачи акта {{ act.number|default:'б/н' }}</h2>
+                <ul>
+                    {% for task in act.archive_tasks %}
+                        <li>
+                            <a class="table-link user-text registry-cell-clamp" href="{% url 'tasks:detail' task.pk %}" title="{{ task.task_text }}">{{ task.task_text }}</a>
+                            {% include 'includes/due_date.html' with date=task.due_date done=task.status.is_final %}
+                            <span class="registry-cell-clamp" title="{{ task.status }}">{{ task.status }}</span>
+                        </li>
+                    {% endfor %}
+                </ul>
+            </section>
+        </td>
+    </tr>
+{% endif %}

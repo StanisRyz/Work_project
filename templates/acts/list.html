@@ -3,7 +3,7 @@
 
 {% block extra_head %}
     <link rel="stylesheet" href="{% static 'css/registry-cell-clamp.css' %}">
-    <link rel="stylesheet" href="{% static 'css/act_workspace.css' %}?v=3">
+    <link rel="stylesheet" href="{% static 'css/act_workspace.css' %}?v=5">
     <link rel="stylesheet" href="{% static 'css/registry-view-switch.css' %}">
 {% endblock %}
 
@@ -21,30 +21,14 @@ tab, filters and order the user last left it with — per user, in this
 browser only. The counts beside the tabs are the unfiltered size of each tab.
 {% endcomment %}
 <h1 class="act-registry-a11y">Реестр актов</h1>
-<div class="act-registry-toolbar act-registry-toolbar--list" data-registry-memory="acts:{{ request.user.pk }}" data-registry-preserve-history>
-    <nav class="act-registry-tabs" aria-label="Область списка актов">
-        <a class="act-registry-tabs__link{% if scope == 'my' %} act-registry-tabs__link--active{% endif %}" href="?scope=my">Мои акты <span class="tab-count">{{ tab_counts.my }}</span></a>
-        <a class="act-registry-tabs__link{% if scope == 'all' %} act-registry-tabs__link--active{% endif %}" href="?scope=all">Все акты <span class="tab-count">{{ tab_counts.all }}</span></a>
-        <a class="act-registry-tabs__link{% if scope == 'archive' %} act-registry-tabs__link--active{% endif %}" href="?scope=archive">Архив <span class="tab-count">{{ tab_counts.archive }}</span></a>
-    </nav>
-    <div class="act-registry-toolbar__actions">
-        <div class="act-registry-desktop">
-            {% query_with layout='flat' page=act_page.number as flat_url %}
-            {% query_with layout='stage' page=act_page.number as grouped_url %}
-            {% include 'includes/registry_view_switch.html' with flat_url=flat_url grouped_url=grouped_url grouped_label='По этапам' is_grouped=grouped_by_stage only %}
-        </div>
-        {% if can_create %}
-            <a class="link-button" href="{% url 'acts:create' %}"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Создать акт</a>
-        {% endif %}
-    </div>
-</div>
+{% include 'acts/includes/registry_tabs.html' with registry_url='' %}
 
 {% comment %}
 The registry container: only the KPI and results contents are replaced by a
 live refresh, and the client re-sends the page's own query string so scope,
 filters and search survive.
 {% endcomment %}
-<div class="fill-region act-registry" data-live-act-registry data-fragment-url="{% url 'acts:list_fragment' %}">
+<div class="fill-region act-registry" data-live-act-registry data-act-scope="{{ scope }}" data-fragment-url="{% url 'acts:list_fragment' %}">
 <section class="act-kpi-grid" aria-label="Показатели актов" data-live-act-registry-kpis>
     {% include 'acts/includes/registry_kpis.html' %}
 </section>
@@ -114,4 +98,4 @@ filters and search survive.
 {% endif %}
 {% endblock %}
 
-{% block scripts %}<script src="{% static 'js/act_registry.js' %}?v=3"></script>{% endblock %}
+{% block scripts %}<script src="{% static 'js/act_registry.js' %}?v=4"></script>{% endblock %}

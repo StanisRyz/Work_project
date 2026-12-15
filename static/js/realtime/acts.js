@@ -19,6 +19,7 @@
 
     const registry = document.querySelector('[data-live-act-registry]');
     if (registry && registry.dataset.fragmentUrl) {
+        const archive = registry.dataset.actScope === 'archive';
         const kpis = registry.querySelector('[data-live-act-registry-kpis]');
         const results = registry.querySelector('[data-live-act-registry-results]');
 
@@ -29,7 +30,15 @@
                     kpis.innerHTML = payload.kpis_html;
                 }
                 if (results && typeof payload.results_html === 'string') {
+                    const expanded = [...results.querySelectorAll('[data-act-tasks-toggle][aria-expanded=true]')]
+                        .map(button => button.getAttribute('aria-controls'));
                     results.innerHTML = payload.results_html;
+                    for (const id of expanded) {
+                        const panel = document.getElementById(id);
+                        if (!panel) continue;
+                        panel.hidden = false;
+                        panel.previousElementSibling.querySelector('[data-act-tasks-toggle]').setAttribute('aria-expanded', 'true');
+                    }
                     if (window.qualityFragments) {
                         window.qualityFragments.reinitialise(results);
                     }
@@ -42,7 +51,7 @@
 
         core.registerAdapter({
             name: 'actRegistry',
-            revisions: ['acts'],
+            revisions: archive ? ['acts', 'activities'] : ['acts'],
             refresh: () => coordinator.schedule(null),
             stop: () => coordinator.stop(),
         });
@@ -54,6 +63,12 @@
             core.EVENT_TYPES.ACT_STATUS_CHANGED,
         ].forEach((eventType) => core.subscribe(eventType, () => coordinator.schedule(null)));
 
+        if (archive) {
+            [core.EVENT_TYPES.TASK_CREATED, core.EVENT_TYPES.TASK_UPDATED, core.EVENT_TYPES.TASK_COMPLETED]
+                .forEach(type => core.subscribe(type, payload => {
+                    if (payload.data?.act_id) coordinator.schedule(null);
+                }));
+        }
         core.actRegistry = { coordinator };
     }
 

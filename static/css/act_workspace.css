@@ -190,6 +190,14 @@
     .act-registry-toolbar--list .act-registry-toolbar__actions .link-button { width: 100%; justify-content: center; }
 }
 
+/* Leave the fourth tab beside the list controls on smaller desktops. */
+@media (min-width: 951px) and (max-width: 1180px) {
+    .act-registry-toolbar--list,
+    .act-registry-toolbar--list .act-registry-toolbar__actions { gap: 8px; }
+    .act-registry-toolbar--list .act-registry-tabs { gap: 2px; }
+    .act-registry-toolbar--list :is(.act-registry-tabs__link, .registry-view-switch__link) { padding-inline: 5px; }
+}
+
 @media (min-width: 951px) {
     .page-container--act-registry { padding-inline: clamp(20px, calc(20px + (100vw - 950px) / 10), 65px); }
     .act-registry-desktop { display: block; }
@@ -259,4 +267,49 @@
     .act-registry-group .act-registry-stage button::before { content: none; }
     .act-registry-group .act-registry-stage button::after { margin-left: 7px; color: var(--color-muted); content: '▸'; }
     .act-registry-group .act-registry-stage button[aria-expanded=true]::after { content: '▾'; }
+}
+
+/* The flat registry shares its markup with narrow screens. */
+@media (width < 951px) {
+    .act-registry .act-tasks-cell, .act-registry .act-tasks-row { display: none; }
+}
+@media (min-width: 951px) {
+    .act-registry-group:has(.act-registry-group__tasks) .act-registry-group__product { width: auto; }
+    .act-registry-group:has(.act-registry-group__tasks) .act-registry-group__customer { width: 15%; }
+    .act-registry-group:has(.act-registry-group__tasks) .act-registry-group__due { width: 110px; }
+    .act-registry-group__tasks { width: clamp(110px, 11vw, 155px); }
+    .act-tasks-toggle:not([hidden]) {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 5px 8px;
+        align-items: center;
+        width: 100%;
+        max-width: 125px;
+        border: 0;
+        padding: 3px 0;
+        background: transparent;
+        font: inherit;
+        text-align: left;
+        color: inherit;
+        white-space: nowrap;
+        cursor: pointer;
+    }
+    .act-tasks-toggle:hover { color: var(--color-primary); }
+    .act-tasks-toggle svg { grid-area: 1 / 2 / 3; color: var(--color-primary); }
+    .act-tasks-toggle[aria-expanded=true] svg { transform: rotate(180deg); }
+    .act-tasks-bar { background: var(--color-border); height: 5px; border-radius: var(--radius-sm); overflow: hidden; }
+    .act-tasks-bar span { display: block; height: 100%; background: var(--color-success); }
+    .act-registry .act-table-card .act-tasks-row td { padding: 10px 12px; }
+    .act-tasks-panel { overflow: hidden; border: 1px solid var(--color-border); border-radius: var(--radius); }
+    .act-tasks-panel h2 { margin: 0; padding: 8px 12px; background: var(--color-surface-muted); font-size: var(--font-size-sm); }
+    .act-tasks-panel ul { margin: 0; padding: 0 12px; list-style: none; }
+    .act-tasks-panel li {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 19% 18%;
+        align-items: center;
+        gap: 12px;
+        padding-block: 8px;
+        font-size: 14px;
+    }
+    .act-tasks-panel li + li { border-top: 1px solid var(--color-border); }
 }
