@@ -31,6 +31,16 @@
             trigger.focus({ preventScroll: true });
             trigger = null;
         }
+        function setTasksExpanded(toggle, expanded) {
+            toggle.setAttribute('aria-expanded', String(expanded));
+            document.getElementById(toggle.getAttribute('aria-controls')).hidden = !expanded;
+        }
+        for (const toggle of results.querySelectorAll('[data-act-tasks-toggle]')) {
+            toggle.hidden = false;
+            toggle.addEventListener('click', () => {
+                setTasksExpanded(toggle, toggle.getAttribute('aria-expanded') !== 'true');
+            });
+        }
         for (const toggle of results.querySelectorAll('[data-act-stage-toggle]')) {
             const body = document.getElementById(toggle.getAttribute('aria-controls'));
             toggle.hidden = false;
@@ -48,6 +58,11 @@
                 }
                 toggle.setAttribute('aria-expanded', String(!expanded));
                 for (const row of body.querySelectorAll('[data-act-row]')) row.hidden = expanded;
+                if (expanded) {
+                    for (const button of body.querySelectorAll('[data-act-tasks-toggle]')) {
+                        setTasksExpanded(button, false);
+                    }
+                }
                 if (pinned) window.scrollBy(0, header.getBoundingClientRect().top - headerTop);
             });
         }
@@ -72,7 +87,14 @@
         dialog.addEventListener('cancel', event => { event.preventDefault(); dismiss(); });
         dialog.addEventListener('click', event => { if (event.target === dialog && narrow.matches) dismiss(); });
         results.addEventListener('keydown', event => {
-            if (event.key === 'Escape' && trigger) { event.preventDefault(); dismiss(); }
+            if (event.key !== 'Escape') return;
+            const toggle = event.target.closest('[data-act-tasks-toggle]')
+                || event.target.closest('.act-tasks-row')?.previousElementSibling.querySelector('[data-act-tasks-toggle]');
+            if (toggle?.getAttribute('aria-expanded') === 'true') {
+                event.preventDefault();
+                setTasksExpanded(toggle, false);
+                toggle.focus();
+            } else if (trigger) { event.preventDefault(); dismiss(); }
         });
         // A fragment can replace this entire registry. The signal keeps no
         // references to detached panels from earlier refreshes.

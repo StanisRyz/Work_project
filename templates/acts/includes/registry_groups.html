@@ -9,6 +9,7 @@
                     <col class="act-registry-group__customer">
                     <col class="act-registry-group__date">
                     <col class="act-registry-group__due">
+                    {% if archive_tasks_enabled %}<col class="act-registry-group__tasks">{% endif %}
                 </colgroup>
                 <thead>
                     <tr>
@@ -25,11 +26,12 @@
                             {% sortable_th 'Дата создания' 'date' sort %}
                         {% endif %}
                         {% sortable_th 'Срок' 'due' sort %}
+                        {% if archive_tasks_enabled %}<th scope="col">Задачи</th>{% endif %}
                     </tr>
                 </thead>
                 <tbody id="act-registry-stage-{{ forloop.counter }}">
                     {% for act in rows %}
-                        {% include 'acts/includes/registry_row.html' with desktop_group=True %}
+                        {% include 'acts/includes/registry_row.html' with desktop_group=True show_tasks=archive_tasks_enabled %}
                     {% endfor %}
                 </tbody>
             </table>

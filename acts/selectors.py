@@ -5,12 +5,16 @@ refreshed block can never disagree with what a reload would render, and act
 visibility is always decided by `acts.permissions`, never by the browser.
 """
 
-from django.db.models import Count, Q
+from calendar import monthrange
+from datetime import date, datetime, time, timedelta
+
+from django.db.models import Case, Count, DateField, Min, OuterRef, Q, Subquery, Value, When
+from django.db.models.functions import Coalesce, Trunc
 from django.utils import timezone
 
 from references.models import ActStatus
 
-from .models import Act
+from .models import Act, ActDefect, ActHistoryEvent
 from .stages import ACT_STAGE_LABELS, status_label
 from .workshops import uses_combined_to
 from .permissions import (
@@ -80,6 +84,14 @@ def route_definition(combined=False):
 # --------------------------------------------------------------------------
 # Registry
 # --------------------------------------------------------------------------
+
+def _tab_counts(user, active_acts):
+    return {
+        'my': active_acts.exclude(status__code='ARCHIVED').count(),
+        'all': get_all_visible_acts_queryset(user).exclude(status__code='ARCHIVED').count(),
+        'archive': get_archived_acts_queryset(user).count(),
+    }
+
 
 def build_act_list_state(user, query_params):
     """Return everything the registry needs for `user` and these GET params."""
@@ -165,11 +177,7 @@ def build_act_list_state(user, query_params):
         'kpis': kpis,
         'kpi_filters': kpi_filters,
         'sort': sort,
-        'tab_counts': {
-            'my': active_acts.exclude(status__code='ARCHIVED').count(),
-            'all': get_all_visible_acts_queryset(user).exclude(status__code='ARCHIVED').count(),
-            'archive': get_archived_acts_queryset(user).count(),
-        },
+        'tab_counts': _tab_counts(user, active_acts),
         'today': today,
         'has_visible_acts': has_visible_acts,
         'has_filters': has_filters,
@@ -260,6 +268,30 @@ def related_task_sources():
     return (Task.SourceType.ACT, Task.SourceType.ACT_REJECTION, Task.SourceType.ACT_PRINT)
 
 
+def attach_archive_tasks(acts, user):
+    """One ordered query for the visible page, without task-detail joins."""
+    from tasks.permissions import get_readable_tasks_queryset
+
+    by_id = {act.pk: act for act in acts}
+    for act in by_id.values():
+        act.archive_tasks = []
+        act.tasks_done = 0
+    tasks = (
+        get_readable_tasks_queryset(user)
+        .filter(act_id__in=by_id, source_type__in=related_task_sources())
+        .exclude(status__code='CANCELLED')
+        .filter(Q(status__code='COMPLETED') | Q(status__is_final=False))
+        .select_related(None).prefetch_related(None)
+        .select_related('status').only('act_id', 'task_text', 'due_date', 'status')
+        .order_by('due_date', 'pk')
+    )
+    for task in tasks:
+        act = by_id[task.act_id]
+        act.archive_tasks.append(task)
+        if task.status.code == 'COMPLETED':
+            act.tasks_done += 1
+
+
 def get_related_tasks(act, user):
     """«Связанные мероприятия» — the real work this act produced.
 
@@ -279,3 +311,227 @@ def get_related_tasks(act, user):
         .select_related('department', 'status', 'root_analysis', 'completed_by')
         .prefetch_related('assignees__user__userprofile')
     )
+
+
+def _parse_day(value):
+    try:
+        day = date.fromisoformat(value)
+    except ValueError:
+        return None
+    return day if day.isoformat() == value else None
+
+
+def _statistics_period(params):
+    today = timezone.localdate()
+    preset = params.get('period', 'month')
+    error = ''
+    if 'start' in params or 'end' in params or preset == 'custom':
+        preset = 'custom'
+        start = _parse_day(params.get('start', ''))
+        end = _parse_day(params.get('end', ''))
+        if not start or not end:
+            error = 'Укажите обе даты периода.'
+        elif start > end:
+            error = 'Дата начала должна быть не позже даты окончания.'
+        elif start.year == 1 or end == date.max:
+            error = 'Выберите даты в пределах поддерживаемого диапазона.'
+    else:
+        if preset not in ('month', 'quarter', 'year'):
+            preset = 'month'
+        month = {'year': 1, 'quarter': (today.month - 1) // 3 * 3 + 1, 'month': today.month}
+        start = today.replace(month=month[preset], day=1)
+        end = today
+    return {'start': start, 'end': end, 'preset': preset, 'error': error}
+
+
+def _workshop_statistics(created):
+    # A legacy act may span several workshops or have no defects at all.
+    by_workshop = created.order_by().annotate(shop=Coalesce('defects__workshop', Value('')))
+    counts = {
+        row['shop']: row['act_count']
+        for row in by_workshop.values('shop').annotate(act_count=Count('pk', distinct=True))
+    }
+    groups = dict(ActDefect.Workshop.choices)
+    for code in sorted(counts):
+        groups.setdefault(code, code or 'Цех не указан')
+    shops = {
+        code: {'label': label, 'act_count': counts.get(code, 0), 'defect_count': 0, 'defects': []}
+        for code, label in groups.items()
+    }
+    defects = (
+        ActDefect.objects.filter(act__in=created)
+        .values('workshop', 'defect_type_id', 'defect_type__name')
+        .annotate(total=Count('pk'))
+        .order_by('-total', 'defect_type__name', 'defect_type_id')
+    )
+    totals = {}
+    for row in defects:
+        shop = shops[row['workshop']]
+        shop['defect_count'] += row['total']
+        shop['defects'].append({'label': row['defect_type__name'], 'count': row['total']})
+        item = totals.setdefault(row['defect_type_id'], {'label': row['defect_type__name'], 'count': 0})
+        item['count'] += row['total']
+    top = sorted(totals.values(), key=lambda item: (-item['count'], item['label']))[:10]
+    return list(shops.values()), top
+
+
+_DECISION = ActHistoryEvent.EventType.KO_DECISION_APPLIED
+_ANALYSIS = ActHistoryEvent.EventType.TO_ANALYSIS_APPLIED
+_MAX_POINTS = 32
+
+
+def _date_range(start, end):
+    return {
+        'created_at__gte': timezone.make_aware(datetime.combine(start, time.min)),
+        'created_at__lt': timezone.make_aware(datetime.combine(end + timedelta(days=1), time.min)),
+    }
+
+
+def _day_label(day):
+    return f'{day.day:02}.{day.month:02}.{day.year:04}'
+
+
+def _previous_period(start, end, visible, events):
+    length = (end - start).days + 1
+    # Keep local midnight representable after conversion to UTC.
+    if (start - date(2, 1, 1)).days < length:
+        return None
+    first = start - timedelta(days=length)
+    last = start - timedelta(days=1)
+    dates = _date_range(first, last)
+    return {
+        'start': _day_label(first),
+        'end': _day_label(last),
+        'created': visible.filter(**dates).count(),
+        **events.filter(**dates).aggregate(
+            decisions=Count('pk', filter=Q(event_type=_DECISION)),
+            analyses=Count('pk', filter=Q(event_type=_ANALYSIS)),
+        ),
+    }
+
+
+def _distribution(created):
+    # Collapse each act to one bucket before counting, even when the same
+    # workshop has several defects. Blank values cannot identify another shop.
+    code = (
+        ActDefect.objects.filter(act_id=OuterRef('pk')).exclude(workshop='')
+        .order_by().values('act_id').annotate(n=Count('workshop', distinct=True))
+        .annotate(bucket=Case(When(n__gt=1, then=Value('MULTIPLE')), default=Min('workshop')))
+        .values('bucket')
+    )
+    counts = dict(
+        created.order_by().values_list(Coalesce(Subquery(code), Value(''))).annotate(total=Count('pk'))
+    )
+    labels = dict(ActDefect.Workshop.choices)
+    labels.update({'MULTIPLE': 'Несколько цехов', '': 'Цех не указан'})
+    return [
+        {'label': labels.get(key, key), 'count': counts[key]}
+        for key in [*labels, *sorted(counts.keys() - labels.keys())] if key in counts
+    ]
+
+
+def _intervals(start, end):
+    days = (end - start).days + 1
+    if days <= _MAX_POINTS:
+        return 'day', 'день', 1
+    if days + start.weekday() <= 7 * _MAX_POINTS:
+        return 'week', 'неделя', 1
+    if (end.year - start.year) * 12 + end.month - start.month < _MAX_POINTS:
+        return 'month', 'месяц', 1
+    return 'year', 'год', (end.year - start.year) // _MAX_POINTS + 1
+
+
+def _interval_end(day, unit, years):
+    if unit == 'day':
+        return day
+    if unit == 'week':
+        return day + timedelta(days=min(6 - day.weekday(), (date.max - day).days))
+    if unit == 'month':
+        return day.replace(day=monthrange(day.year, day.month)[1])
+    return date(min(day.year + years - 1, 9999), 12, 31)
+
+
+def _interval_label(first, last, unit):
+    if first == last:
+        return _day_label(first)
+    if unit == 'month' and first.day == 1 and last.day == monthrange(last.year, last.month)[1]:
+        return f'{first.month:02}.{first.year:04}'
+    if unit == 'year' and first.month == first.day == 1 and (last.month, last.day) == (12, 31):
+        return f'{first.year:04}' if first.year == last.year else f'{first.year:04}–{last.year:04}'
+    return f'{_day_label(first)}–{_day_label(last)}'
+
+
+def _timeline(start, end, created, events):
+    # Truncate in the active timezone in SQL. Only the two grouped result sets
+    # reach Python, independent of the number of acts, events and empty bins.
+    unit, label, years = _intervals(start, end)
+    bucket = Trunc('created_at', unit, output_field=DateField())
+    acts = created.order_by().values(day=bucket).annotate(total=Count('pk'))
+    actions = events.order_by().values(day=bucket).annotate(
+        decisions=Count('pk', filter=Q(event_type=_DECISION)),
+        analyses=Count('pk', filter=Q(event_type=_ANALYSIS)),
+    )
+    points = []
+    first = start
+    while first <= end:
+        last = min(end, _interval_end(first, unit, years))
+        points.append({'label': _interval_label(first, last, unit), 'created': 0, 'analyses': 0, 'decisions': 0})
+        first = last + timedelta(days=1)
+
+    def index(day):
+        if unit == 'day':
+            return (day - start).days
+        if unit == 'week':
+            return ((day - start).days + start.weekday()) // 7
+        if unit == 'month':
+            return (day.year - start.year) * 12 + day.month - start.month
+        return (day.year - start.year) // years
+
+    for row in acts:
+        points[index(row['day'])]['created'] += row['total']
+    for row in actions:
+        point = points[index(row['day'])]
+        point['decisions'] += row['decisions']
+        point['analyses'] += row['analyses']
+    return points, label
+
+
+def build_act_statistics_state(user, params):
+    period = _statistics_period(params)
+    state = {
+        'scope': 'statistics',
+        'tab_counts': _tab_counts(user, get_visible_acts_for_user(user)),
+        'can_create': can_create_act(user),
+        'period': period,
+        'stats': {},
+    }
+    if period['error']:
+        return state
+    start, end = period['start'], period['end']
+    visible = get_all_visible_acts_queryset(user)
+    # Decisions (including РЛ) are recorded per defect, analyses per submission.
+    # An older act can have new events, including a second round after a return.
+    events = ActHistoryEvent.objects.filter(act__in=visible, event_type__in=(_DECISION, _ANALYSIS))
+    dates = _date_range(start, end)
+    created = visible.filter(**dates)
+    current_events = events.filter(**dates)
+    shops, top = _workshop_statistics(created)
+    points, unit = _timeline(start, end, created, current_events)
+    state['stats'] = {
+        'created': sum(point['created'] for point in points),
+        'workshops': shops,
+        **current_events.aggregate(
+            decisions=Count('pk', filter=Q(event_type=_DECISION)),
+            decided_acts=Count('act_id', distinct=True, filter=Q(event_type=_DECISION)),
+            analyses=Count('pk', filter=Q(event_type=_ANALYSIS)),
+            analysed_acts=Count('act_id', distinct=True, filter=Q(event_type=_ANALYSIS)),
+        ),
+        'charts': {
+            'points': points,
+            'unit': unit,
+            'distribution': _distribution(created),
+            'top_defects': top,
+            'previous': _previous_period(start, end, visible, events),
+        },
+    }
+    return state
