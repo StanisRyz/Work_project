@@ -13,7 +13,7 @@ from references.models import ActStatus, DefectType, Operation, Priority
 from accounts.models import Department
 
 from . import stages
-from .workshops import PIR_SHOP, RL_SHOP
+from .workshops import LAB_SHOP, PIR_SHOP, RL_SHOP, TR_SHOP
 
 
 ACT_STATUS_CODES = {
@@ -254,6 +254,8 @@ class ActDefect(models.Model):
         MP_SHOP = 'MP_SHOP', 'Цех МП'
         PIR_SHOP = 'PIR_SHOP', 'Цех ПиР'
         RL_SHOP = 'RL_SHOP', 'Цех РЛ'
+        LAB_SHOP = 'LAB_SHOP', 'Лаборатория'
+        TR_SHOP = 'TR_SHOP', 'Цех ТР'
 
     class MpType(models.TextChoices):
         OL = 'OL', 'ОЛ'
@@ -378,10 +380,10 @@ class ActDefect(models.Model):
             ),
             models.CheckConstraint(
                 condition=(
-                    ~Q(workshop=RL_SHOP)
+                    ~Q(workshop__in=(RL_SHOP, LAB_SHOP, TR_SHOP))
                     | Q(operation__isnull=True, mp_type='', party_number='')
                 ),
-                name='act_defect_rl_without_mp_only_data',
+                name='act_defect_rl_lab_tr_without_mp_only_data',
             ),
             # Неотмеченный пункт анализа не несёт текста. `quality_impact.
             # normalize()` очищает его на единственном пути записи, поэтому
@@ -677,13 +679,18 @@ class ActWorkflowResponsibility(models.Model):
         KO_MP = 'KO_MP', f'{stages.DECISION} · МП'
         KO_PIR = 'KO_PIR', f'{stages.DECISION} · ПиР'
         KO_RL = 'KO_RL', f'{stages.DECISION} · РЛ'
+        KO_LAB = 'KO_LAB', f'{stages.DECISION} · Лаборатория'
+        KO_TR = 'KO_TR', f'{stages.DECISION} · ТР'
         KO_LEGACY = 'KO_LEGACY', f'{stages.DECISION} · прочие дефекты смешанных и старых актов'
         TO_MP = 'TO_MP', f'{stages.ANALYSIS} · МП'
         TO_PIR = 'TO_PIR', f'{stages.ANALYSIS} · ПиР'
         TO_RL = 'TO_RL', f'{stages.ANALYSIS} · РЛ'
+        TO_LAB = 'TO_LAB', f'{stages.ANALYSIS} · Лаборатория'
+        TO_TR = 'TO_TR', f'{stages.ANALYSIS} · ТР'
         TO_MIXED = 'TO_MIXED', f'{stages.ANALYSIS} · смешанные и старые акты'
         OTK_REWORK = 'OTK_REWORK', stages.REWORK
         OTK_REVIEW = 'OTK_REVIEW', stages.REVIEW
+        JOURNAL_LAB = 'JOURNAL_LAB', 'Журнал · Лаборатория'
 
     scope = models.CharField('Область работы', max_length=16, choices=Scope.choices)
     profile = models.ForeignKey(
@@ -696,8 +703,8 @@ class ActWorkflowResponsibility(models.Model):
             models.UniqueConstraint(fields=['scope', 'profile'], name='unique_act_workflow_responsibility'),
             models.CheckConstraint(
                 condition=models.Q(scope__in=[
-                    'KO_MP', 'KO_PIR', 'KO_RL', 'KO_LEGACY', 'TO_MP', 'TO_PIR',
-                    'TO_RL', 'TO_MIXED', 'OTK_REWORK', 'OTK_REVIEW',
+                    'KO_MP', 'KO_PIR', 'KO_RL', 'KO_LAB', 'KO_TR', 'KO_LEGACY', 'TO_MP', 'TO_PIR',
+                    'TO_RL', 'TO_LAB', 'TO_TR', 'TO_MIXED', 'OTK_REWORK', 'OTK_REVIEW', 'JOURNAL_LAB',
                 ]),
                 name='known_act_workflow_responsibility_scope',
             ),

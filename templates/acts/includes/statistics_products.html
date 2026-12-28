@@ -1,0 +1,97 @@
+{% load registry %}
+<section class="act-stats-panel act-products" id="products" aria-labelledby="products-heading">
+    <header>
+        <h2 id="products-heading">Изделия по решениям</h2>
+        <span class="act-stats-note">По дате решения · {{ period.start|date:"d.m.Y" }} – {{ period.end|date:"d.m.Y" }}</span>
+        <form method="get" action="#products">
+            {% if period.preset == "custom" %}
+                <input type="hidden" name="start" value="{{ period.start|date:'Y-m-d' }}">
+                <input type="hidden" name="end" value="{{ period.end|date:'Y-m-d' }}">
+            {% else %}
+                <input type="hidden" name="period" value="{{ period.preset }}">
+            {% endif %}
+            {% if products.outcome %}<input type="hidden" name="outcome" value="{{ products.outcome }}">{% endif %}
+            <select name="workshop" aria-label="Цех для подсчёта изделий">
+                <option value="">Все цеха</option>
+                {% for code,label in products.shops.items %}
+                    <option value="{{ code }}"{% if code == products.shop %} selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="link-button link-button--secondary">Применить</button>
+        </form>
+    </header>
+    {% if products.acts %}
+        <nav class="act-products-metrics" aria-label="Показать акты по решению">
+            <a href="{% query_with outcome='all' %}#products"{% if products.outcome == 'all' %} aria-current="true"{% endif %}>
+                <span>Всего, шт.</span>
+                <strong>{{ products.total|floatformat:"0g"|default:"—" }}</strong>
+                <span class="act-products-link">Все акты ({{ products.acts }}) →</span>
+            </a>
+            <a class="act-products-pass" href="{% query_with outcome='passed' %}#products"{% if products.outcome == 'passed' %} aria-current="true"{% endif %}>
+                <span>Пропущено{% if products.rework %} · с доработкой {{ products.rework|floatformat:"0g" }}{% endif %}</span>
+                <strong>{{ products.passed|floatformat:"0g"|default:"—" }}</strong>
+                {% if products.passed_share != None %}<span class="act-products-share">{{ products.passed_share }} %</span>{% endif %}
+                <span class="act-products-link">Акты ({{ products.passed_acts }}) →</span>
+            </a>
+            <a class="act-products-reject" href="{% query_with outcome='rejected' %}#products"{% if products.outcome == 'rejected' %} aria-current="true"{% endif %}>
+                <span>Забраковано</span>
+                <strong>{{ products.rejected|floatformat:"0g"|default:"—" }}</strong>
+                {% if products.rejected_share != None %}<span class="act-products-share">{{ products.rejected_share }} %</span>{% endif %}
+                <span class="act-products-link">Акты ({{ products.rejected_acts }}) →</span>
+            </a>
+        </nav>
+        {% if products.total %}
+            <div class="act-products-ratio" aria-hidden="true">
+                {% if products.passed %}<span class="act-products-pass" style="flex: {{ products.passed|stringformat:'d' }}"></span>{% endif %}
+                {% if products.rejected %}<span class="act-products-reject" style="flex: {{ products.rejected|stringformat:'d' }}"></span>{% endif %}
+            </div>
+        {% endif %}
+        {% if products.missing %}<p class="act-products-warning">Решений без количества — {{ products.missing }}. В суммы и доли вошли только известные количества.</p>{% endif %}
+    {% else %}
+        <p>Нет действующих решений по изделиям за этот период{% if products.shop %} в выбранном цехе{% endif %}.</p>
+    {% endif %}
+    <details class="act-stats-note">
+        <summary>Сумма несоответствующих изделий по дефектам. Одно изделие может учитываться несколько раз.</summary>
+        <p>Учитываем последнее действующее решение по каждому дефекту, включая архивные акты. Решения без даты и возвраты на уточнение исключены.</p>
+        <p>Все разрешения на использование входят в «Пропущено», в том числе с доработкой. В «Забраковано» входят запреты на использование. Доли рассчитаны от суммы известных количеств.</p>
+        <p>В одном акте могут быть оба решения. Такой акт входит в обе группы, а в общем списке встречается один раз.</p>
+    </details>
+    {% if products.page %}
+        <header class="act-products-table-heading">
+            <h3>{% if products.outcome == 'passed' %}Пропущено{% elif products.outcome == 'rejected' %}Забраковано{% else %}Все решения{% endif %} · актов {{ products.page.paginator.count }}</h3>
+            <a href="{% query_with outcome=None %}#products">Свернуть список</a>
+        </header>
+        <div class="act-products-table">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Акт</th><th>Продукция</th><th>Цех</th><th>Последнее решение</th>
+                        {% if products.outcome != 'rejected' %}<th class="act-products-count">Пропущено, шт.</th>{% endif %}
+                        {% if products.outcome != 'passed' %}<th class="act-products-count">Забраковано, шт.</th>{% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in products.page %}
+                        <tr>
+                            <td><a href="{% url 'acts:detail' row.act_id %}">{% if row.act__number %}№ {{ row.act__number }}{% else %}Акт #{{ row.act_id }}{% endif %}</a></td>
+                            <td>{{ row.act__nomenclature }}{% if row.missing %}<div class="act-products-warning">Без количества — {{ row.missing }}</div>{% endif %}</td>
+                            <td>{{ row.shop }}</td>
+                            <td>{{ row.latest|date:"d.m.Y" }}</td>
+                            {% if products.outcome != 'rejected' %}<td class="act-products-count act-products-pass">{{ row.passed|floatformat:"0g"|default:"—" }}</td>{% endif %}
+                            {% if products.outcome != 'passed' %}<td class="act-products-count act-products-reject">{{ row.rejected|floatformat:"0g"|default:"—" }}</td>{% endif %}
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if products.page.has_other_pages %}
+            <nav class="act-products-pages" aria-label="Страницы актов по решениям">
+                {% if products.page.has_previous %}<a href="{% query_with page=products.page.previous_page_number %}#products">← Назад</a>{% endif %}
+                {{ products.page.number }} из {{ products.page.paginator.num_pages }}
+                {% if products.page.has_next %}<a href="{% query_with page=products.page.next_page_number %}#products">Далее →</a>{% endif %}
+            </nav>
+        {% endif %}
+    {% elif products.outcome and products.acts %}
+        <p>Нет актов с выбранным решением. <a href="{% query_with outcome='all' %}#products">Все акты</a></p>
+    {% endif %}
+</section>

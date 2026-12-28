@@ -315,6 +315,82 @@ class NamedRoutingTests(TestCase):
         self.post_as(analyst, 'to_analysis', act, analysis_post(self.action_owner))
         self.assertEqual(act.status.code, 'OTK_REVIEW')
 
+    def test_lab_and_tr_have_independent_lists_without_new_role_grants(self):
+        self.configure()
+        response = self.client.get(self.admin_url)
+        for label in ('Решение · Лаборатория', 'Анализ · Лаборатория', 'Решение · ТР', 'Анализ · ТР', 'Журнал · Лаборатория'):
+            self.assertContains(response, label)
+        self.configure(updates={routing.Scope.JOURNAL_LAB: [self.other_to]}, status=400)
+        tr_master = employee('tr_master', role=UserProfile.Role.MAS_TR)
+        employee('mp_master', role=UserProfile.Role.MAS_MP_RL)
+        for code, decision, analysis in (
+            (workshops.LAB_SHOP, routing.Scope.KO_LAB, routing.Scope.TO_LAB),
+            (workshops.TR_SHOP, routing.Scope.KO_TR, routing.Scope.TO_TR),
+        ):
+            with self.subTest(workshop=code):
+                act = make_act(self.author, code, number=code)
+                act.defects.update(defect_type=DefectType.objects.get(code='OTHER'))
+                self.post_as(self.author, 'send_to_ko', act)
+                decider, analyst = self.roster[decision][0], self.roster[analysis][0]
+                self.check_queue(act, decider)
+                data = decision_post(list(act.defects.all()))
+                for outsider in (analyst, self.old_ko, self.roster[routing.Scope.KO_LEGACY][0],
+                                 self.roster[routing.Scope.JOURNAL_LAB][0]):
+                    self.post_as(outsider, 'ko_decision', act, data, status=404)
+                self.post_as(decider, 'ko_decision', act, data)
+                self.check_queue(act, analyst)
+                journals = act.tasks.filter(source_type=Task.SourceType.ACT_JOURNAL)
+                if code == workshops.TR_SHOP:
+                    self.assertEqual(journals.get().assignees.get().user_id, tr_master.pk)
+                else:
+                    journal = journals.get()
+                    keeper = self.roster[routing.Scope.JOURNAL_LAB][0]
+                    self.assertEqual(journal.assignees.get().user_id, keeper.pk)
+                    self.client.force_login(keeper)
+                    self.assertEqual(self.client.get(reverse('tasks:detail', args=[journal.pk])).status_code, 200)
+                    self.assertEqual(self.client.get(reverse('acts:detail', args=[act.pk])).status_code, 200)
+                    self.assertFalse(get_visible_acts_queryset(keeper).filter(pk=act.pk).exists())
+                    self.post_as(keeper, 'to_analysis', act, analysis_post(self.action_owner), status=404)
+                self.post_as(self.roster[routing.Scope.TO_MIXED][0], 'to_analysis', act,
+                             analysis_post(self.action_owner), status=404)
+                self.post_as(analyst, 'to_analysis', act, analysis_post(self.action_owner))
+                self.assertEqual(act.status.code, 'OTK_REVIEW')
+
+    def test_empty_lab_journal_does_not_assign_other_masters(self):
+        employee('unrelated_master', role=UserProfile.Role.MAS_TR)
+        self.configure(updates={routing.Scope.JOURNAL_LAB: []})
+        act = make_act(self.author, workshops.LAB_SHOP)
+        self.post_as(self.author, 'send_to_ko', act)
+        self.post_as(self.roster[routing.Scope.KO_LAB][0], 'ko_decision', act,
+                     decision_post(list(act.defects.all())))
+        self.check_queue(act, self.roster[routing.Scope.TO_LAB][0])
+        self.assertFalse(act.tasks.filter(source_type=Task.SourceType.ACT_JOURNAL).exists())
+
+    def test_unconfigured_workshops_leave_drafts_and_existing_routes_intact(self):
+        lab = make_act(self.author, workshops.LAB_SHOP)
+        with self.assertRaisesMessage(ActWorkflowError, 'Лаборатория'):
+            send_to_ko(lab, self.author)
+        omitted = {scope: [] for pair in routing.OPTIONAL_ROUTES.values() for scope in pair}
+        self.configure(updates=omitted)
+        self.configure(updates={**omitted, routing.Scope.KO_LAB: [self.staff]}, status=400)
+        for act in (lab, make_act(self.author, workshops.TR_SHOP, number='ТР-01')):
+            with self.assertRaisesMessage(ActWorkflowError, 'не настроен маршрут'):
+                send_to_ko(act, self.author)
+            act.refresh_from_db()
+            self.assertEqual(act.status.code, 'CREATED_OTK')
+            self.assertFalse(act.tasks.exists())
+        mp = make_act(self.author, workshops.MP_SHOP, number='МП-01')
+        self.post_as(self.author, 'send_to_ko', mp)
+        self.check_queue(mp, self.roster[routing.Scope.KO_MP][0])
+        self.configure()
+        self.configure(updates=omitted, status=400)
+
+    def test_enable_requires_tr_route_even_if_open_tr_act_is_already_in_review(self):
+        act = make_act(self.author, workshops.TR_SHOP, status='OTK_REVIEW')
+        response = self.configure(updates={routing.Scope.KO_TR: [], routing.Scope.TO_TR: []}, status=400)
+        self.assertContains(response, act.number, status_code=400)
+        self.assertFalse(ActWorkflowRouting.objects.get().enabled)
+
     def test_rl_decision_and_analysis_have_independent_named_owners(self):
         decider = self.roster[routing.Scope.KO_RL][0]
         legacy = self.roster[routing.Scope.KO_LEGACY][0]

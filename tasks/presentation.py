@@ -16,7 +16,7 @@ from ecosystem.attachments import format_file_size
 from protocols.selectors import APPROVAL_STATUS_VARIANTS
 
 from .models import Task
-from .permissions import can_delete_task_attachment
+from .permissions import can_delete_task_attachment, readable_journal_act_ids
 
 
 def board_card_url(task, tab=''):
@@ -48,6 +48,7 @@ def describe_task_source(task):
         Task.SourceType.ACT_WORKFLOW,
         Task.SourceType.ACT_REJECTION,
         Task.SourceType.ACT_PRINT,
+        Task.SourceType.ACT_JOURNAL,
     }:
         if task.act_id is None:
             return {'label': '', 'url': ''}
@@ -149,6 +150,21 @@ def describe_task_type(task):
         # Only the first letter: «решение», never «рассмотрение ко».
         return f'{label}: {stage[:1].lower()}{stage[1:]}'
     return label
+
+
+def describe_task_rows(tasks, user):
+    """Use the same act visibility for the registry, preview and full task."""
+    readable = readable_journal_act_ids(user, tasks)
+    rows = []
+    for task in tasks:
+        row = describe_task(task)
+        if task.is_act_journal_task:
+            if task.act_id in readable:
+                row['journal'] = task.journal_snapshot
+            else:
+                row['source'] = {'label': '', 'url': ''}
+        rows.append(row)
+    return rows
 
 
 def describe_task(task):

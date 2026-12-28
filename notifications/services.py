@@ -96,10 +96,9 @@ EMAIL_ELIGIBLE_EVENTS = {
     Notification.EventType.PROTOCOL_APPROVED,
     Notification.EventType.PROTOCOL_TASK_ASSIGNED,
     Notification.EventType.ACT_REJECTION_ASSIGNED,
-    # «Распечатать акт и передать контроллерам ОТК» after the КО decision: an
-    # assignment like the ПДО one, and the paper copy is what the controllers
-    # on the shop floor wait for.
+    # Keep previously issued print notices readable and deliverable.
     Notification.EventType.ACT_PRINT_ASSIGNED,
+    Notification.EventType.ACT_JOURNAL_ASSIGNED,
     # A completed task returned to work: the result was not accepted and the
     # исполнитель has to do it again — work given back, like an assignment.
     Notification.EventType.TASK_REOPENED,
@@ -301,20 +300,14 @@ def notify_act_rejection_task_assigned(task, actor, assignees):
     )
 
 
-def notify_act_print_task_assigned(task, actor, assignees):
-    """Tell ОТК and the мастера цеха that the decided act is to be printed.
-
-    Task-sourced and keyed on the task, so `ensure_act_print_task()` — which
-    reaches this only on the call that really created the task — can never
-    hand anybody a second notification for it. `exclude_actor=False`: a КО
-    employee lent the ОТК role still gets their own work item.
-    """
+def notify_act_journal_task_assigned(task, actor, assignees):
+    """Tell the masters about their shared journal entry, including a substitute actor."""
     from tasks.models import Task
 
-    if task.source_type != Task.SourceType.ACT_PRINT:
-        raise ValueError('Уведомление о печати акта создаётся только для задачи печати акта.')
+    if task.source_type != Task.SourceType.ACT_JOURNAL:
+        raise ValueError('Ожидалась задача внесения решения КО в журнал.')
     return create_notifications(
-        event_type=Notification.EventType.ACT_PRINT_ASSIGNED,
+        event_type=Notification.EventType.ACT_JOURNAL_ASSIGNED,
         task=task,
         actor=actor,
         recipients=assignees,
@@ -1047,7 +1040,7 @@ def _task_source_context(task):
         return f'Доска «{card.board.name}» · карточка {card.code}'
     if task.source_type == Task.SourceType.ACT_REJECTION and task.act_id:
         return f'Брак по акту {task.act.number}'
-    if task.source_type == Task.SourceType.ACT_PRINT and task.act_id:
+    if task.source_type in (Task.SourceType.ACT_PRINT, Task.SourceType.ACT_JOURNAL) and task.act_id:
         return f'Решение по акту {task.act.number}'
     if task.smk_source_id:
         return task.smk_source.label
@@ -1195,6 +1188,12 @@ def _task_event_text(event_type, task, context=None):
             f'Назначена задача ПДО по браку (акт {number})',
             f'Вы назначены исполнителем задачи ПДО по браку, выявленному актом {number}.',
             'Ознакомьтесь с задачей в системе.',
+        )
+    if event_type == Notification.EventType.ACT_JOURNAL_ASSIGNED:
+        return NotificationText(
+            f'Занести в журнал запись о решении КО по акту {task.act.number}',
+            f'По акту {task.act.number} вынесено решение КО. Занесите его в журнал.',
+            'После записи завершите задачу в системе.',
         )
     if event_type == Notification.EventType.ACT_PRINT_ASSIGNED:
         number = task.act.number

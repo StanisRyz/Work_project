@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from .models import Task
 from .permissions import can_use_boards, get_readable_tasks_queryset, get_visible_tasks_queryset
-from .presentation import describe_task
+from .presentation import describe_task_rows
 
 
 TABS = ('my', 'all', 'archive')
@@ -252,7 +252,7 @@ def build_task_list_state(user, query_params):
     sort_query = query_params.copy()
     sort_query['sort'] = 'farthest' if selected['sort'] == 'nearest' else 'nearest'
 
-    rows = [describe_task(task) for task in tasks]
+    rows = describe_task_rows(tasks, user)
     grouped = tab != 'archive' and not order and query_params.get('layout') != 'flat'
     row_groups = []
     if grouped:

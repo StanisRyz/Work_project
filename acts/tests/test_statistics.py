@@ -59,7 +59,7 @@ class ActStatisticsTests(TestCase):
                 self.assertEqual(state['period']['end'], today)
                 stats = state['stats']
                 self.assertEqual([stats[k] for k in ('created', 'decisions', 'analyses')], [0, 0, 0])
-                self.assertEqual([shop['act_count'] for shop in stats['workshops']], [0, 0, 0])
+                self.assertEqual([shop['act_count'] for shop in stats['workshops']], [0] * len(ActDefect.Workshop.choices))
 
     def test_invalid_period_does_not_silently_count_all_acts(self):
         for params in [
@@ -102,7 +102,8 @@ class ActStatisticsTests(TestCase):
         self.defect(self.act(self.midnight - timedelta(days=1)), 'RL_SHOP')
         stats = build_act_statistics_state(self.otk, self.day)['stats']
         self.assertEqual(stats['created'], 2)
-        mp, pir, rl = stats['workshops']
+        by_label = {s['label']: s for s in stats['workshops']}
+        mp, pir, rl = by_label['Цех МП'], by_label['Цех ПиР'], by_label['Цех РЛ']
         self.assertEqual((mp['act_count'], mp['defect_count']), (1, 3))
         self.assertEqual(mp['defects'], [
             {'label': DefectType.objects.get(code=code).name, 'count': count}
@@ -145,7 +146,10 @@ class ActStatisticsTests(TestCase):
         self.assertEqual(response.context['scope'], 'statistics')
         stats = response.context['stats']
         self.assertEqual([stats[k] for k in ('created', 'decisions', 'analyses')], [1, 1, 1])
-        self.assertEqual([shop['defect_count'] for shop in stats['workshops']], [0, 0, 1])
+        self.assertEqual(
+            [shop['defect_count'] for shop in stats['workshops']],
+            [int(code == 'RL_SHOP') for code in ActDefect.Workshop.values],
+        )
         charts = stats['charts']
         self.assertEqual(charts['distribution'], [{'label': 'Цех РЛ', 'count': 1}])
         self.assertEqual(charts['top_defects'][0]['count'], 1)
@@ -234,3 +238,112 @@ class ActStatisticsTests(TestCase):
             build_act_statistics_state(self.otk, {'start': '2024-01-01', 'end': '2026-12-31'})
         self.assertEqual(len(short), len(long))
         self.assertLessEqual(len(long), 20)
+
+    def decided(self, act, decision, qty, *, workshop='MP_SHOP', when=None, round_no=0):
+        defect = self.defect(act, workshop)
+        ActDefect.objects.filter(pk=defect.pk).update(
+            ko_decision=decision, ko_decision_at=when or self.midnight, ko_round=round_no,
+            nonconforming_quantity=qty, checked_quantity=max(50, qty or 0),
+        )
+        return defect
+
+    def test_current_products_per_defect_and_distinct_links_for_duplicate_numbers(self):
+        older = self.midnight - timedelta(days=30)
+        mixed = self.act(older, 'ARCHIVED')
+        other = self.act(older, 'TO_ANALYSIS')
+        Act.objects.filter(pk__in=[mixed.pk, other.pk]).update(number='19', ko_decision='PROHIBIT_USE')
+        for decision, qty in [('ALLOW_NO_REWORK', 4), ('ALLOW_WITH_REWORK', 5),
+                              ('ALLOW_NO_DEVIATION_REWORK', 2), ('PROHIBIT_USE', 3)]:
+            self.decided(mixed, decision, qty)
+            self.event(mixed, 'KO_DECISION_APPLIED', self.midnight)
+        self.decided(mixed, 'ALLOW', 1, workshop='PIR_SHOP')
+        self.decided(other, 'REJECT', 5)
+        self.client.force_login(self.otk)
+        response = self.client.get(self.url, {**self.day, 'outcome': 'all'})
+        products = response.context['stats']['products']
+        self.assertEqual((products['acts'], products['passed_acts'], products['rejected_acts']), (2, 1, 2))
+        self.assertEqual((products['total'], products['passed'], products['rejected']), (20, 12, 8))
+        self.assertEqual((products['passed_share'], products['rejected_share'], products['rework']), (60, 40, 7))
+        for act in (mixed, other):
+            self.assertContains(response, f'href="{reverse("acts:detail", args=[act.pk])}"', count=1)
+        self.assertContains(response, 'Несколько цехов')
+        self.assertContains(response, 'start=2026-05-14&amp;end=2026-05-14&amp;outcome=passed#products')
+        passed = self.client.get(self.url, {**self.day, 'outcome': 'passed'})
+        self.assertNotContains(passed, reverse('acts:detail', args=[other.pk]))
+        rows = list(passed.context['stats']['products']['page'])
+        self.assertEqual([(r['act_id'], r['passed'], r['rejected']) for r in rows], [(mixed.pk, 12, None)])
+
+    def test_product_rounds_local_midnight_and_missing_data(self):
+        act = self.act(status='KO_REVIEW')
+        Act.objects.filter(pk=act.pk).update(ko_round=2)
+        after = self.midnight + timedelta(days=1)
+        tick = timedelta(microseconds=1)
+        self.decided(act, 'ALLOW', 20, round_no=1)
+        self.decided(act, 'RETURN', 20, round_no=2)
+        self.decided(act, '', 20, round_no=2)
+        self.decided(self.act(status='CREATED_OTK'), 'REJECT', 20)
+        self.decided(self.act(status='KO_REVIEW'), 'REJECT', 20)
+        self.decided(act, 'ALLOW', 20, when=self.midnight - tick, round_no=2)
+        self.decided(act, 'ALLOW', 20, when=after, round_no=2)
+        undated = self.decided(act, 'REJECT', 20, round_no=2)
+        ActDefect.objects.filter(pk=undated.pk).update(ko_decision_at=None)
+        for _ in range(3):
+            self.event(act, 'KO_DECISION_APPLIED', self.midnight)
+        self.decided(act, 'ALLOW', 0, round_no=2)
+        self.decided(act, 'REJECT', None, when=after - tick, round_no=2)
+        self.client.force_login(self.otk)
+        response = self.client.get(self.url, {**self.day, 'outcome': 'all'})
+        summary = response.context['stats']['products']
+        self.assertEqual((summary['acts'], summary['total'], summary['missing']), (1, 0, 1))
+        self.assertEqual((summary['passed'], summary['rejected']), (0, None))
+        self.assertNotIn('passed_share', summary)
+        self.assertContains(response, 'Решений без количества — 1')
+        self.assertContains(response, 'act-products-reject">—</td>')
+
+    def test_product_links_respect_permissions_workshop_filters_and_pagination(self):
+        self.decided(self.act(status='ARCHIVED'), 'REJECT', 50, workshop='LAB_SHOP')
+        hidden = self.act(status='ARCHIVED')
+        self.decided(hidden, 'REJECT', 50, workshop='TR_SHOP')
+        for _ in range(11):
+            self.decided(self.act(status='ARCHIVED'), 'REJECT', 2, workshop='RL_SHOP')
+        self.client.force_login(self.rl)
+        params = {**self.day, 'outcome': 'rejected', 'user': self.otk.pk}
+        response = self.client.get(self.url, params)
+        summary = response.context['stats']['products']
+        self.assertEqual((summary['total'], summary['acts'], len(summary['page'])), (22, 11, 10))
+        self.assertNotContains(response, reverse('acts:detail', args=[hidden.pk]))
+        self.assertContains(response, 'page=2#products')
+        self.assertContains(response, 'Лаборатория')
+        self.assertContains(response, 'Цех ТР')
+        second = self.client.get(self.url, {**params, 'page': 2})
+        self.assertEqual(len(second.context['stats']['products']['page']), 1)
+        empty = self.client.get(self.url, {**params, 'workshop': 'TR_SHOP'})
+        self.assertContains(empty, 'Нет действующих решений')
+        self.client.force_login(self.otk)
+        filtered = self.client.get(self.url, {**params, 'workshop': 'TR_SHOP'})
+        self.assertContains(filtered, reverse('acts:detail', args=[hidden.pk]))
+        self.assertEqual(filtered.context['stats']['products']['total'], 50)
+
+    def test_unknown_quantities_never_render_as_zero_or_zero_share(self):
+        act = self.act(status='ARCHIVED')
+        self.decided(act, 'REJECT', None)
+        self.client.force_login(self.otk)
+        response = self.client.get(self.url, self.day)
+        summary = response.context['stats']['products']
+        self.assertIsNone(summary['total'])
+        self.assertIsNone(summary['rejected'])
+        self.assertNotContains(response, 'act-products-share')
+        self.decided(act, 'ALLOW', 1)
+        response = self.client.get(self.url, self.day)
+        self.assertContains(response, 'act-products-share', count=1)
+        self.assertEqual(response.context['stats']['products']['passed_share'], 100)
+
+    def test_fractional_shares_reconcile_and_show_rare_outcomes(self):
+        act = self.act(status='ARCHIVED')
+        self.decided(act, 'ALLOW', 23)
+        rejected = self.decided(act, 'REJECT', 1977)
+        products = build_act_statistics_state(self.otk, self.day)['stats']['products']
+        self.assertEqual((products['passed_share'], products['rejected_share']), (1.2, 98.8))
+        ActDefect.objects.filter(pk=rejected.pk).update(nonconforming_quantity=30000, checked_quantity=30000)
+        products = build_act_statistics_state(self.otk, self.day)['stats']['products']
+        self.assertEqual((products['passed_share'], products['rejected_share']), ('<0,1', '>99,9'))

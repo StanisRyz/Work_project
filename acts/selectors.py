@@ -8,7 +8,8 @@ visibility is always decided by `acts.permissions`, never by the browser.
 from calendar import monthrange
 from datetime import date, datetime, time, timedelta
 
-from django.db.models import Case, Count, DateField, Min, OuterRef, Q, Subquery, Value, When
+from django.core.paginator import Paginator
+from django.db.models import Case, Count, DateField, F, Max, Min, OuterRef, Q, Subquery, Sum, Value, When
 from django.db.models.functions import Coalesce, Trunc
 from django.utils import timezone
 
@@ -265,7 +266,10 @@ def related_task_sources():
     """The task sources «Связанные мероприятия» lists, in one place."""
     from tasks.models import Task
 
-    return (Task.SourceType.ACT, Task.SourceType.ACT_REJECTION, Task.SourceType.ACT_PRINT)
+    return (
+        Task.SourceType.ACT, Task.SourceType.ACT_REJECTION,
+        Task.SourceType.ACT_PRINT, Task.SourceType.ACT_JOURNAL,
+    )
 
 
 def attach_archive_tasks(acts, user):
@@ -296,9 +300,9 @@ def get_related_tasks(act, user):
     """«Связанные мероприятия» — the real work this act produced.
 
     `RELATED_TASK_SOURCES`: the corrective-action tasks of the ТО analysis
-    (`ACT`) and the two tasks the КО decision creates — ПДО's replanning
-    notice for products prohibited from use (`ACT_REJECTION`) and «Распечатать
-    акт и передать контроллерам ОТК» (`ACT_PRINT`). Never an `ACT_WORKFLOW`
+    (`ACT`) and work from the КО decision — ПДО's replanning
+    notice for products prohibited from use (`ACT_REJECTION`), historical printing
+    (`ACT_PRINT`) and the journal entry (`ACT_JOURNAL`). Never an `ACT_WORKFLOW`
     row: it is a routing entry for the stage the act waits on, not work, and
     listing it here would turn the section into a second copy of the act's own
     route. The corrective-action blocks of «Анализ ТО» still read `ACT` alone.
@@ -380,10 +384,10 @@ _ANALYSIS = ActHistoryEvent.EventType.TO_ANALYSIS_APPLIED
 _MAX_POINTS = 32
 
 
-def _date_range(start, end):
+def _date_range(start, end, field='created_at'):
     return {
-        'created_at__gte': timezone.make_aware(datetime.combine(start, time.min)),
-        'created_at__lt': timezone.make_aware(datetime.combine(end + timedelta(days=1), time.min)),
+        f'{field}__gte': timezone.make_aware(datetime.combine(start, time.min)),
+        f'{field}__lt': timezone.make_aware(datetime.combine(end + timedelta(days=1), time.min)),
     }
 
 
@@ -496,6 +500,86 @@ def _timeline(start, end, created, events):
     return points, label
 
 
+def _product_statistics(visible, start, end, params):
+    """Count current defect decisions, never the first decision copied to Act.
+
+    A return to ОТК leaves decisions in place until the next round starts.
+    Completed pre-round records can still have matching zeroes (migration 0030).
+    """
+    decision = Act.KoDecision
+    rework = (decision.ALLOW_WITH_REWORK, decision.ALLOW_NO_DEVIATION_REWORK)
+    passed = Q(ko_decision__in=(*rework, decision.ALLOW_NO_REWORK, decision.ALLOW))
+    rejected = Q(ko_decision__in=(decision.PROHIBIT_USE, decision.REJECT))
+    shops = dict(ActDefect.Workshop.choices)
+    shop = params.get('workshop', '')
+    if shop not in shops:
+        shop = ''
+    rows = (
+        ActDefect.objects.filter(
+            passed | rejected, act__in=visible, ko_round=F('act__ko_round'),
+            **_date_range(start, end, 'ko_decision_at'),
+        )
+        .exclude(act__status__code='CREATED_OTK')
+        .exclude(act__status__code='KO_REVIEW', ko_round=0)
+        .order_by()
+    )
+    if shop:
+        rows = rows.filter(workshop=shop)
+    quantities = {
+        'passed': Sum('nonconforming_quantity', filter=passed),
+        'rejected': Sum('nonconforming_quantity', filter=rejected),
+        'missing': Count('pk', filter=Q(nonconforming_quantity__isnull=True)),
+    }
+    summary = rows.aggregate(
+        **quantities,
+        acts=Count('act_id', distinct=True),
+        passed_acts=Count('act_id', distinct=True, filter=passed),
+        rejected_acts=Count('act_id', distinct=True, filter=rejected),
+        rework=Sum('nonconforming_quantity', filter=Q(ko_decision__in=rework)),
+    )
+    # No decisions of a kind means zero. Decisions with no known quantities
+    # keep NULL so the interface can distinguish unknown quantities from zero.
+    total = (summary['passed'] or 0) + (summary['rejected'] or 0)
+    if summary['acts'] and summary['passed'] is None and summary['rejected'] is None:
+        total = None
+    for key in ('passed', 'rejected'):
+        if not summary[key + '_acts']:
+            summary[key] = 0
+    if total:
+        # Round once in tenths of a percent so the displayed pair adds to 100.
+        passed_units = summary['passed'] or 0
+        tenths = (passed_units * 1000 + total // 2) // total
+        for key, share in (('passed', tenths), ('rejected', 1000 - tenths)):
+            units = summary[key]
+            if units is None:
+                continue
+            if 0 < units * 1000 < total:
+                summary[key + '_share'] = '<0,1'
+            elif 0 < (total - units) * 1000 < total:
+                summary[key + '_share'] = '>99,9'
+            else:
+                summary[key + '_share'] = share / 10
+    summary.update(total=total, shops=shops, shop=shop)
+
+    # Restrict the breakdown only. Headline totals remain available for comparison.
+    outcomes = {'all': passed | rejected, 'passed': passed, 'rejected': rejected}
+    outcome = params.get('outcome')
+    if outcome in outcomes:
+        grouped = (
+            rows.filter(outcomes[outcome]).values('act_id', 'act__number', 'act__nomenclature')
+            .annotate(**quantities, latest=Max('ko_decision_at'),
+                      first_shop=Min('workshop'), last_shop=Max('workshop'))
+            .order_by('-latest', '-act_id')
+        )
+        page = Paginator(grouped, 10).get_page(params.get('page'))
+        for row in page:
+            code = row['first_shop']
+            row['shop'] = (shops.get(code, code or 'Не указан') if code == row['last_shop']
+                           else 'Несколько цехов')
+        summary.update(outcome=outcome, page=page)
+    return summary
+
+
 def build_act_statistics_state(user, params):
     period = _statistics_period(params)
     state = {
@@ -520,6 +604,7 @@ def build_act_statistics_state(user, params):
     state['stats'] = {
         'created': sum(point['created'] for point in points),
         'workshops': shops,
+        'products': _product_statistics(visible, start, end, params),
         **current_events.aggregate(
             decisions=Count('pk', filter=Q(event_type=_DECISION)),
             decided_acts=Count('act_id', distinct=True, filter=Q(event_type=_DECISION)),

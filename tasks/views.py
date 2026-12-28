@@ -31,9 +31,7 @@ from .permissions import (
 )
 from .presentation import (
     board_card_url,
-    describe_task_source,
-    describe_task_state,
-    describe_task_type,
+    describe_task_rows,
     get_task_approval,
     task_attachment_cards,
 )
@@ -234,6 +232,7 @@ def _task_detail_context(
                 SmkCorrectiveAction.objects.prefetch_related('assignees__user', 'tasks')
                 .get(pk=task.smk_design.result_id)
             )
+    row, = describe_task_rows([task], user)
     return {
         **design_context,
         'section': section if section in SECTIONS else 'task',
@@ -248,9 +247,10 @@ def _task_detail_context(
         'can_reopen': can_reopen_task(task, user),
         'execution_comment': execution_comment, 'execution_error': execution_error,
         # Source-aware presentation, from the same helpers the registry uses.
-        'task_type_label': describe_task_type(task),
-        'task_source': describe_task_source(task),
-        'task_state': describe_task_state(task),
+        'task_type_label': row['type_label'],
+        'task_source': row['source'],
+        'journal': row.get('journal'),
+        'task_state': row['state'],
         'task_approval': get_task_approval(task),
         # Attachments are their own card and their own form: uploading one is
         # never part of completing the task.

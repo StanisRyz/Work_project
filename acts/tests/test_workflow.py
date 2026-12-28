@@ -721,73 +721,172 @@ class ActWorkflowTests(TestCase):
         self.assertTrue(can_contribute_to_act(orphan, second_otk))
         self.assertIn(orphan, get_visible_acts_queryset(second_otk))
 
-    def test_ko_decision_creates_one_print_task_for_otk_and_the_workshop_masters(self):
-        """«Распечатать акт и передать контроллерам ОТК» — who, when, how often."""
-        from notifications.models import Notification
-        from tasks.services import ACT_PRINT_TASK_TEXT
-        from tasks.services import complete_task as finish
+    def test_ko_journal_is_shared_by_the_workshop_masters_and_links_the_readable_act(self):
+        from django.urls import reverse
 
-        mp_master = self._create_user('mas_mp', UserProfile.Role.MAS_MP_RL)
-        pir_master = self._create_user('mas_pir', UserProfile.Role.MAS_PIR)
-        legacy_master = self._create_user('mas_any', UserProfile.Role.MAS)
+        from accounts.models import RoleSubstitution
+        from ecosystem.workdays import add_working_days
+        from notifications.models import Notification
+        from tasks.permissions import get_visible_tasks_queryset
+
+        master = self._create_user('mp_master', UserProfile.Role.MAS_MP_RL)
+        legacy = self._create_user('any_master', UserProfile.Role.MAS)
+        other = self._create_user('pir_master', UserProfile.Role.MAS_PIR)
+        inactive = self._create_user('inactive_master', UserProfile.Role.MAS_MP_RL)
+        inactive.userprofile.is_active = False
+        inactive.userprofile.save(update_fields=['is_active'])
+        today = timezone.localdate()
+        RoleSubstitution.objects.create(
+            user=self.other_user, role=UserProfile.Role.MAS_MP_RL, date_from=today, date_to=today,
+        )
+        act = self._create_act(self.status_ko)
+        defect = self._mp_defect(act, znp='1', party='2', rejected=1)
+        apply_ko_decision(
+            act, self.ko_user, [(defect, Act.KoDecision.ALLOW_NO_REWORK, 'Разрешено', self._impact())],
+        )
+        task = act.tasks.get(source_type=Task.SourceType.ACT_JOURNAL)
+        task.full_clean()
+        self.assertEqual(task.task_text, 'Занести в журнал запись о решении КО')
+        self.assertEqual(task.due_date, add_working_days(today, 1))
+        self.assertIsNone(task.department_id)
+        expected = [master.pk, legacy.pk, self.other_user.pk]
+        self.assertCountEqual(task.assignees.values_list('user_id', flat=True), expected)
+        notices = Notification.objects.filter(
+            related_task=task, event_type=Notification.EventType.ACT_JOURNAL_ASSIGNED,
+        )
+        self.assertCountEqual(notices.values_list('recipient_id', flat=True), expected)
+        self.assertIn(task, get_visible_tasks_queryset(master))
+        self.assertNotIn(task, get_visible_tasks_queryset(other))
+        self.assertTrue(can_complete_task(task, master))
+        self.assertFalse(can_complete_task(task, self.otk_user))
+        self.assertFalse(can_complete_task(task, other))
+        self.assertIn(task, get_related_tasks(act, master))
+        self.client.force_login(master)
+        page = self.client.get(reverse('tasks:detail', args=[task.pk]))
+        source = reverse('acts:detail', args=[act.pk])
+        self.assertContains(page, task.task_text)
+        self.assertContains(page, f'href="{source}"')
+        self.assertEqual(self.client.get(source).status_code, 200)
+
+    def test_ko_journal_body_and_quick_view_show_all_decisions_only_to_act_readers(self):
+        from django.urls import reverse
+
+        master = self._create_user('journal_reader', UserProfile.Role.MAS_MP_RL)
+        restricted = self._create_user('journal_outside', UserProfile.Role.TO_TR)
+        act = self._create_act(self.status_ko)
+        act.number = 'АОК-0265'
+        act.nomenclature = 'Магнитопровод <ОЛ>'
+        act.save(update_fields=['number', 'nomenclature'])
+        first = self._mp_defect(act, znp='1', party='2', rejected=1)
+        second = self._mp_defect(act, znp='1', party='3', rejected=2)
+        second.description = 'Нарушение изоляции'
+        second.save(update_fields=['description'])
+        apply_ko_decision(act, self.ko_user, [
+            (first, Act.KoDecision.ALLOW_NO_REWORK, 'Годно для сборки', self._impact()),
+            (second, Act.KoDecision.PROHIBIT_USE, '<script>опасный текст</script>', {}),
+        ])
+        task = act.tasks.get(source_type=Task.SourceType.ACT_JOURNAL)
+        detail = reverse('tasks:detail', args=[task.pk])
+        source = reverse('acts:detail', args=[act.pk])
+        registry = reverse('tasks:list') + '?tab=all'
+        self.client.force_login(master)
+        for url in (detail, registry):
+            with self.subTest(url=url):
+                page = self.client.get(url)
+                self.assertContains(page, f'href="{source}"', count=2 if url == detail else None)
+                self.assertContains(page, 'Магнитопровод &lt;ОЛ&gt;')
+                self.assertContains(page, 'Годно для сборки')
+                self.assertContains(page, 'Нарушение изоляции')
+                self.assertContains(page, '&lt;script&gt;опасный текст&lt;/script&gt;')
+                self.assertNotContains(page, '<script>опасный текст</script>')
+                markup = page.content.decode()
+                self.assertLess(markup.index(Act.KoDecision.ALLOW_NO_REWORK.label),
+                                markup.index(Act.KoDecision.PROHIBIT_USE.label))
+        self.client.force_login(restricted)
+        self.assertEqual(self.client.get(source).status_code, 404)
+        for url in (detail, registry):
+            page = self.client.get(url)
+            self.assertContains(page, task.task_text)
+            self.assertNotContains(page, 'Магнитопровод')
+            self.assertNotContains(page, 'Годно для сборки')
+            self.assertNotContains(page, 'Нарушение изоляции')
+            self.assertNotContains(page, 'опасный текст')
+
+    def test_ko_journal_reuses_open_work_then_reissues_only_after_completion(self):
+        from accounts.models import RoleSubstitution
+        from notifications.models import Notification
+        from tasks.services import complete_task
+
+        master = self._create_user('journal_master', UserProfile.Role.MAS_MP_RL)
         act = self._create_act(self.status_ko)
         defect = self._mp_defect(act, znp='1', party='2', rejected=1)
 
-        # Nothing while КО is still deciding.
-        self.assertFalse(Task.objects.filter(act=act, source_type=Task.SourceType.ACT_PRINT).exists())
-        apply_ko_decision(
-            act, self.ko_user,
-            [(defect, Act.KoDecision.ALLOW_NO_REWORK, 'Разрешено', self._impact())],
-        )
-        task = Task.objects.get(act=act, source_type=Task.SourceType.ACT_PRINT)
-        self.assertEqual(task.task_text, ACT_PRINT_TASK_TEXT)
-        self.assertEqual(task.status.code, 'IN_PROGRESS')
-        self.assertIsNone(task.department_id)
-        self.assertEqual(task.created_by, self.ko_user)
-        self.assertGreater(task.due_date, timezone.localdate())
-        # ОТК and the мастер of the act's цех (and the retired «Мастер
-        # производства», who stands for every цех) — not the ПиР мастер.
-        self.assertEqual(
-            set(task.assignees.values_list('user_id', flat=True)),
-            {self.otk_user.pk, mp_master.pk, legacy_master.pk},
-        )
-        self.assertNotIn(pir_master.pk, task.assignees.values_list('user_id', flat=True))
-        # Ordinary work, listed in «Связанные мероприятия», and announced once
-        # to each исполнитель.
-        self.assertTrue(can_complete_task(task, mp_master))
-        self.assertIn(task, get_related_tasks(act, self.otk_user))
-        notified = Notification.objects.filter(
-            event_type=Notification.EventType.ACT_PRINT_ASSIGNED, related_task=task,
-        )
-        self.assertEqual(
-            set(notified.values_list('recipient_id', flat=True)),
-            {self.otk_user.pk, mp_master.pk, legacy_master.pk},
-        )
-
-        # ТО returns the act to КО: while the copy is still unprinted the same
-        # task stands; once printed, a new decision asks for a fresh one.
-        def decide_again():
-            act.refresh_from_db()
-            return_to_ko(act, self.to_user, 'Уточнить решение')
-            act.refresh_from_db()
-            apply_ko_decision(
-                act, self.ko_user,
-                [(ActDefect.objects.get(pk=defect.pk), Act.KoDecision.PROHIBIT_USE, 'Запрет', {})],
+        def decide(comment):
+            defect.refresh_from_db()
+            return apply_ko_decision(
+                act, self.ko_user, [(defect, Act.KoDecision.PROHIBIT_USE, comment, {})],
             )
 
-        decide_again()
-        self.assertEqual(Task.objects.filter(act=act, source_type=Task.SourceType.ACT_PRINT).count(), 1)
-        finish(task, mp_master, 'Распечатан и передан.')
-        decide_again()
-        self.assertEqual(Task.objects.filter(act=act, source_type=Task.SourceType.ACT_PRINT).count(), 2)
+        journals = act.tasks.filter(source_type=Task.SourceType.ACT_JOURNAL)
+        act = decide('Запрет')
+        original = journals.get()
+        today = timezone.localdate()
+        RoleSubstitution.objects.create(
+            user=self.other_user, role=UserProfile.Role.MAS_MP_RL, date_from=today, date_to=today,
+        )
+        act = return_to_ko(act, self.to_user, 'Уточнить')
+        act = decide('Запрет после уточнения')
+        original.refresh_from_db()
+        self.assertEqual(original.journal_snapshot['decisions'][0]['comment'], 'Запрет после уточнения')
+        self.assertEqual(journals.get(), original)
+        self.assertEqual(original.assignees.get().user_id, master.pk)
+        self.assertEqual(Notification.objects.filter(related_task=original).count(), 1)
+        complete_task(original, master, 'Запись внесена')
+        act = return_to_ko(act, self.to_user, 'Уточнить ещё раз')
+        act = decide('Новое решение')
+        original.refresh_from_db()
+        self.assertEqual(original.journal_snapshot['decisions'][0]['comment'], 'Запрет после уточнения')
+        self.assertEqual(journals.count(), 2)
+        current = journals.get(status__code='IN_PROGRESS')
+        self.assertNotEqual(current, original)
+        self.assertEqual(current.journal_snapshot['decisions'][0]['comment'], 'Новое решение')
+        self.assertCountEqual(current.assignees.values_list('user_id', flat=True), [master.pk, self.other_user.pk])
+        self.assertFalse(act.tasks.filter(source_type=Task.SourceType.ACT_PRINT).exists())
+        self.assertFalse(Notification.objects.filter(event_type=Notification.EventType.ACT_PRINT_ASSIGNED).exists())
 
-    def test_print_task_without_anybody_to_print_never_blocks_the_ko_decision(self):
-        self.otk_user.userprofile.is_active = False
-        self.otk_user.userprofile.save(update_fields=['is_active'])
+    def test_open_historical_print_task_survives_and_does_not_block_the_journal(self):
+        from references.models import TaskStatus
+        from tasks.models import TaskAssignee
+
+        master = self._create_user('mp_journal', UserProfile.Role.MAS_MP_RL)
+        act = self._create_act(self.status_ko)
+        printed = Task.objects.create(
+            source_type=Task.SourceType.ACT_PRINT, act=act,
+            task_text='Распечатать акт и передать контроллерам ОТК',
+            due_date=timezone.localdate(), created_by=self.ko_user,
+            status=TaskStatus.objects.get(code='IN_PROGRESS'),
+        )
+        TaskAssignee.objects.create(task=printed, user=self.otk_user)
+        apply_ko_decision(act, self.ko_user, [(None, Act.KoDecision.ALLOW_NO_REWORK, 'Решение', {})])
+        self.assertEqual(act.tasks.get(source_type=Task.SourceType.ACT_PRINT), printed)
+        printed.refresh_from_db()
+        self.assertEqual(printed.task_text, 'Распечатать акт и передать контроллерам ОТК')
+        self.assertTrue(can_complete_task(printed, self.otk_user))
+        self.assertEqual(printed.assignees.get().user_id, self.otk_user.pk)
+        journal = act.tasks.get(source_type=Task.SourceType.ACT_JOURNAL)
+        self.assertEqual(journal.assignees.get().user_id, master.pk)
+        self.assertEqual(journal.journal_snapshot['decisions'], [
+            {'decision': Act.KoDecision.ALLOW_NO_REWORK.label, 'comment': 'Решение'},
+        ])
+        self.assertIn(printed, get_related_tasks(act, master))
+        self.assertIn(journal, get_related_tasks(act, master))
+
+    def test_no_master_skips_journal_without_assigning_otk_or_blocking_the_decision(self):
         act = self._create_act(self.status_ko)
         apply_ko_decision(act, self.ko_user, [(None, Act.KoDecision.ALLOW_NO_REWORK, 'Решение', {})])
         act.refresh_from_db()
         self.assertEqual(act.status.code, 'TO_ANALYSIS')
+        self.assertFalse(act.tasks.filter(source_type=Task.SourceType.ACT_JOURNAL).exists())
         self.assertFalse(Task.objects.filter(act=act, source_type=Task.SourceType.ACT_PRINT).exists())
 
     def test_prohibited_mp_defects_create_one_pdo_task_for_the_whole_act(self):

@@ -39,8 +39,7 @@ def is_otk(user):
 
 # КО per workshop. Each decides the defects of its own цех; the retired general
 # `KO` still decides every defect, as it always did, until an administrator
-# moves its holders to a workshop role. `TR_SHOP` is planned: «КО ТР» exists
-# and will decide those defects the day the workshop is introduced.
+# moves its holders to a workshop role.
 WORKSHOP_KO_ROLES = {
     workshops.MP_SHOP: UserProfile.Role.KO_MP,
     workshops.PIR_SHOP: UserProfile.Role.KO_PIR,
@@ -148,6 +147,13 @@ WORKSHOP_TO_ROLES = {
     workshops.TR_SHOP: UserProfile.Role.TO_TR,
 }
 TO_ROLES = frozenset({UserProfile.Role.TO, *WORKSHOP_TO_ROLES.values()})
+
+
+def lab_journal_profiles():
+    """Journal work grants no act visibility. Require permanent reading access."""
+    return UserProfile.objects.filter(is_active=True, user__is_active=True).exclude(
+        role__in=WORKSHOP_TO_ROLES.values(), user__is_superuser=False,
+    )
 
 
 def is_to(user):

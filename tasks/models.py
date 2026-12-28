@@ -51,12 +51,10 @@ class Task(models.Model):
         # the КО decision rather than from the ТО analysis, so it has no
         # corrective-action chain to hang on.
         ACT_REJECTION = 'ACT_REJECTION', 'Брак по акту'
-        # Real, executable work for ОТК and the мастера цеха once КО has
-        # decided on every defect: the act is printed and handed to the ОТК
-        # controllers. Like `ACT_REJECTION` it comes from the КО decision and
-        # has no corrective-action chain; unlike it, it belongs to two roles
-        # rather than to one department, so `department` is free.
+        # ACT_PRINT remains readable and executable on existing tasks.
+        # New decisions issue only the masters’ journal entry.
         ACT_PRINT = 'ACT_PRINT', 'Печать акта для ОТК'
+        ACT_JOURNAL = 'ACT_JOURNAL', 'Журнал решений КО'
         # A корректирующее мероприятие from an Отдел СМК audit record. An
         # ordinary work item — completed by its исполнитель with an execution
         # comment, exactly like `PROTOCOL_ACTION` — and its own source type so
@@ -231,6 +229,9 @@ class Task(models.Model):
         blank=True,
     )
     task_text = models.TextField('Задача')
+    # Never fold these act details into the public task title (search, Excel,
+    # dashboard). A new verdict must not rewrite a completed journal entry.
+    journal_snapshot = models.JSONField('Решения для журнала', null=True, blank=True, editable=False)
     # Required for every real work item and enforced as such by the source
     # constraint below. Nullable because an `ACT_WORKFLOW` entry belongs to a
     # *role* — every active КО, ТО or ОТК employee — and a `BUG` one to the
@@ -364,12 +365,10 @@ class Task(models.Model):
                         department__isnull=False,
                         workflow_stage='',
                     )
-                    # ОТК and мастера цеха print the decided act: the act
-                    # alone, no corrective-action chain, no protocol, nobody to
-                    # split it between, and the department free — its
-                    # assignees hold two roles across any departments.
+                    # Printing and logging a decision are shared tasks on the
+                    # act alone. Their assignees may span departments.
                     | Q(
-                        source_type='ACT_PRINT',
+                        source_type__in=('ACT_PRINT', 'ACT_JOURNAL'),
                         document_version__isnull=True,
                         board_card__isnull=True,
                         bug_report__isnull=True,
@@ -634,6 +633,10 @@ class Task(models.Model):
         return self.source_type == self.SourceType.ACT_PRINT
 
     @property
+    def is_act_journal_task(self):
+        return self.source_type == self.SourceType.ACT_JOURNAL
+
+    @property
     def is_smk_task(self):
         return self.source_type == self.SourceType.SMK
 
@@ -714,6 +717,11 @@ class Task(models.Model):
                  'individual_assignee'),
             ),
             self.SourceType.ACT_PRINT: (
+                ('act',),
+                ('root_analysis', 'source_action', 'protocol', 'protocol_action',
+                 'individual_assignee'),
+            ),
+            self.SourceType.ACT_JOURNAL: (
                 ('act',),
                 ('root_analysis', 'source_action', 'protocol', 'protocol_action',
                  'individual_assignee'),
@@ -847,7 +855,8 @@ class Task(models.Model):
             if (
                 required
                 and self.source_type not in (
-                    self.SourceType.BUG, self.SourceType.BOARD, self.SourceType.ACT_PRINT,
+                    self.SourceType.BUG, self.SourceType.BOARD,
+                    self.SourceType.ACT_PRINT, self.SourceType.ACT_JOURNAL,
                 )
                 and not self.is_document_task
                 and self.department_id is None

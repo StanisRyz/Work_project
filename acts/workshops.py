@@ -12,15 +12,13 @@ This module deliberately imports no models: `acts/models.py` reads the workshop
 codes from it for its database constraints.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 
 MP_SHOP = 'MP_SHOP'
 PIR_SHOP = 'PIR_SHOP'
 RL_SHOP = 'RL_SHOP'
-# «Цех ТР» — planned, not yet in use. Its code, profile and КО role («КО ТР»)
-# exist so introducing it is one step (see `PLANNED_WORKSHOP_PROFILES`), but it
-# is not an `ActDefect.Workshop` choice and the defect form does not offer it.
+LAB_SHOP = 'LAB_SHOP'
 TR_SHOP = 'TR_SHOP'
 
 # Every field of a defect the create/edit form may collect. A profile lists the
@@ -157,29 +155,14 @@ RL_PROFILE = WorkshopProfile(
     detected_at_group='control',
 )
 
+LAB_PROFILE = replace(RL_PROFILE, code=LAB_SHOP, label='Лаборатория', defect_type_codes=('OTHER',))
+TR_PROFILE = replace(RL_PROFILE, code=TR_SHOP, label='Цех ТР', defect_type_codes=('OTHER',))
+
 WORKSHOP_PROFILES = {
     MP_SHOP: MP_PROFILE,
     PIR_SHOP: PIR_PROFILE,
     RL_SHOP: RL_PROFILE,
-}
-
-# A template for «Цех ТР», deliberately *not* in `WORKSHOP_PROFILES`: nothing
-# offers, validates or stores it yet. The field set and defect types are the
-# ПиР ones as a starting point and must be confirmed before it goes live.
-# Introducing the workshop is: a `TR_SHOP` choice on `ActDefect.Workshop`
-# (with its migration), moving this profile into `WORKSHOP_PROFILES`, and
-# listing its defect type codes — «КО ТР» already decides `TR_SHOP` defects.
-TR_PROFILE = WorkshopProfile(
-    code=TR_SHOP,
-    label='Цех ТР',
-    fields=PIR_DEFECT_FIELDS,
-    required_fields=PIR_DEFECT_FIELDS,
-    defect_type_codes=PIR_DEFECT_TYPE_CODES,
-    legend='Цех',
-    detected_at_group='control',
-)
-
-PLANNED_WORKSHOP_PROFILES = {
+    LAB_SHOP: LAB_PROFILE,
     TR_SHOP: TR_PROFILE,
 }
 

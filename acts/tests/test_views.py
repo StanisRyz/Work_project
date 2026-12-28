@@ -257,7 +257,9 @@ class ActViewTests(TestCase):
     def test_create_act_succeeds_for_each_workshop_choice(self):
         self.client.force_login(self.otk_user)
 
+        other = DefectType.objects.create(code='OTHER', name='Другое')
         for choice_index, workshop in enumerate(ActDefect.Workshop.values):
+            kind = other if workshop in (ActDefect.Workshop.LAB_SHOP, ActDefect.Workshop.TR_SHOP) else self.defect_type
             order_number = f'300-{choice_index}'
             response = self.client.post(
                 reverse('acts:create'),
@@ -271,7 +273,7 @@ class ActViewTests(TestCase):
                     'defects-INITIAL_FORMS': '0',
                     'defects-MIN_NUM_FORMS': '1',
                     'defects-MAX_NUM_FORMS': '1000',
-                    **self._defect_post_fields(0, workshop),
+                    **self._defect_post_fields(0, workshop, defect_type=kind.pk),
                 },
             )
 

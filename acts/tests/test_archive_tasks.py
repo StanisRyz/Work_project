@@ -37,6 +37,7 @@ class ArchiveTaskTests(ActLiveMixin, TestCase):
             self.task(self.act, 'ACT', 'Контроль', source_action=action,
                       root_analysis=root, individual_assignee=user)
         self.task(self.act, 'ACT_REJECTION', 'Перепланировать', days=1)
+        journal = self.task(self.act, 'ACT_JOURNAL', 'Занести в журнал запись о решении КО')
         printed = self.task(self.act, 'ACT_PRINT', 'Распечатать', self.completed_status, days=-1)
         self.task(self.act, 'ACT_WORKFLOW', 'Маршрут', workflow_stage='KO_REVIEW')
         cancelled, _ = TaskStatus.objects.get_or_create(
@@ -47,7 +48,8 @@ class ArchiveTaskTests(ActLiveMixin, TestCase):
             response = self.client.get(reverse('acts:list'), {'scope': 'archive', **params})
             self.assertContains(response, 'data-act-tasks-toggle', count=1)
             self.assertContains(response, f'colspan="{columns}"')
-            self.assertContains(response, '1 из 4')
+            self.assertContains(response, '1 из 5')
+            self.assertContains(response, reverse('tasks:detail', args=[journal.pk]))
             self.assertContains(response, reverse('tasks:detail', args=[printed.pk]))
             self.assertNotContains(response, 'Отменённая печать')
             self.assertNotContains(response, '>Маршрут<')

@@ -38,6 +38,16 @@ _SOURCE_AWARE_SELECT_RELATED = (
 )
 
 
+def readable_journal_act_ids(user, tasks):
+    """Task access is broader than act access. Check a whole page at once."""
+    from acts.permissions import get_all_visible_acts_queryset
+
+    ids = {task.act_id for task in tasks if task.is_act_journal_task}
+    if not ids:
+        return set()
+    return set(get_all_visible_acts_queryset(user).filter(pk__in=ids).values_list('pk', flat=True))
+
+
 def can_view_task(task, user):
     """Every authenticated user — a `BOARD` task only for a reader of its board."""
     if not getattr(user, 'is_authenticated', False):

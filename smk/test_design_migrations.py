@@ -142,7 +142,10 @@ class SmkDesignMigrationTests(TransactionTestCase):
         assignment = self.design_task(finding, 'IN_PROGRESS')
         other = self.finding(1)
         other_action, _ = self.execution(other, order=0, text='Ручное мероприятие соседней строки')
-        new = self.migrate(self.current)
+        # A refused reverse keeps tasks.0024, but any newer task migrations
+        # have already been unapplied. Exercise that exact schema boundary.
+        design_schema = [target for target in self.current if target[0] != 'tasks']
+        new = self.migrate([*design_schema, ('tasks', '0024_smk_action_design_task')])
         design_model = new.get_model('smk', 'SmkActionDesign')
         task_model = new.get_model('tasks', 'Task')
         design = design_model.objects.get(task__pk=assignment.pk)
