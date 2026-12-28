@@ -57,6 +57,7 @@ class Notification(models.Model):
         PROTOCOL_APPROVED = 'PROTOCOL_APPROVED', 'Протокол согласован'
         PROTOCOL_TASK_ASSIGNED = 'PROTOCOL_TASK_ASSIGNED', 'Назначена задача по протоколу'
         ACT_REJECTION_ASSIGNED = 'ACT_REJECTION_ASSIGNED', 'Назначена задача ПДО по браку'
+        ACT_JOURNAL_ASSIGNED = 'ACT_JOURNAL_ASSIGNED', 'Назначена задача: записать решение КО'
         ACT_PRINT_ASSIGNED = 'ACT_PRINT_ASSIGNED', 'Назначена задача: распечатать акт'
         TASK_REOPENED = 'TASK_REOPENED', 'Задача возвращена в работу'
         SMK_TASK_ASSIGNED = 'SMK_TASK_ASSIGNED', 'Назначена задача СМК'

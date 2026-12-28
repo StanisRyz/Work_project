@@ -1,0 +1,16 @@
+<div class="task-journal user-text">
+    <div class="task-journal__product">
+        <a class="table-link" href="{{ source.url }}">{{ source.label }}</a>
+        <span>{{ journal.product|default:"Изделие не указано" }}</span>
+    </div>
+    {% for item in journal.decisions %}
+        <div class="task-journal__decision">
+            {% if item.defect %}
+                <div class="task-journal__defect">Дефект {{ forloop.counter }}{% if item.workshop %} · {{ item.workshop }}{% endif %} · {{ item.defect }}</div>
+                {% if item.description %}<div>{{ item.description|linebreaksbr }}</div>{% endif %}
+            {% endif %}
+            <strong>{{ item.decision }}</strong>
+            {% if item.comment %}<div>{{ item.comment|linebreaksbr }}</div>{% endif %}
+        </div>
+    {% endfor %}
+</div>

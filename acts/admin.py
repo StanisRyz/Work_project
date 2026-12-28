@@ -174,7 +174,7 @@ class ActRoutingAdminForm(forms.Form):
             assignments[scope].append(pk)
         for scope in routing.Scope:
             self.fields[scope] = RoutingEmployeeField(
-                label=scope.label, queryset=eligible_profiles(), required=False,
+                label=scope.label, queryset=eligible_profiles(scope), required=False,
                 widget=forms.CheckboxSelectMultiple,
             )
             self.initial[scope] = assignments[scope]
@@ -232,7 +232,10 @@ class ActWorkflowRoutingAdmin(admin.ModelAdmin):
             'enabled': settings.enabled,
             'groups': [
                 (heading, [form[scope] for scope in routing.Scope if scope.startswith(prefix)])
-                for prefix, heading in (('KO_', stages.DECISION), ('TO_', stages.ANALYSIS), ('OTK_', 'Работа ОТК'))
+                for prefix, heading in (
+                    ('KO_', stages.DECISION), ('TO_', stages.ANALYSIS),
+                    ('OTK_', 'Работа ОТК'), ('JOURNAL_', 'Запись в журнал'),
+                )
             ],
         }
         return TemplateResponse(

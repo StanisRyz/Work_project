@@ -278,3 +278,27 @@
 .task-smk-design__pair { margin: 4px 0; }
 .task-smk-design__field > button { justify-self: start; }
 .task-smk-design .errorlist { color: #a22b1f; margin: 0; padding-left: 1.25rem; }
+
+.task-journal {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: 15px;
+    line-height: 1.45;
+}
+.task-journal__product {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 14px;
+    font-weight: 600;
+}
+.task-journal__decision {
+    display: grid;
+    gap: 3px;
+    margin-top: 12px;
+    border-top: 1px solid var(--task-line);
+    padding-top: 12px;
+}
+.task-journal__defect { color: var(--color-muted); font-size: 14px; }
+.task-journal__decision strong { font-weight: 600; }
+.task-quick-panel .task-journal { margin-top: 10px; }

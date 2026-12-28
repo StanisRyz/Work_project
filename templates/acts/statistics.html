@@ -4,7 +4,7 @@
 {% block extra_head %}
     <link rel="stylesheet" href="{% static 'css/act_workspace.css' %}?v=4">
     <link rel="stylesheet" href="{% static 'css/registry-view-switch.css' %}">
-    <link rel="stylesheet" href="{% static 'css/act_statistics.css' %}?v=2">
+    <link rel="stylesheet" href="{% static 'css/act_statistics.css' %}?v=3">
 {% endblock %}
 {% block content_class %}page-container--act-registry act-statistics{% endblock %}
 
@@ -60,6 +60,7 @@
             <p>Для сравнения взято столько же календарных дней до начала периода. Если прежнее значение равно нулю, процент изменения не рассчитывается.</p>
         </details>
     </div>
+    {% include 'acts/includes/statistics_products.html' with products=stats.products %}
     {% if stats.created or stats.analyses or stats.decisions %}
         <div class="act-stats-charts" hidden>
             <section class="act-stats-panel">
@@ -101,7 +102,7 @@
             </section>
         </div>
     {% else %}
-        <p class="act-stats-panel">За выбранный период нет новых актов, анализов и решений.</p>
+        <p class="act-stats-panel">За выбранный период нет новых актов, анализов и решений в истории.</p>
     {% endif %}
 
     {% if stats.created %}

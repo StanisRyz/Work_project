@@ -9,6 +9,7 @@
         {% endif %}
     </div>
     <div class="task-quick-statement user-text" tabindex="0" aria-label="Задание">{{ row.task.task_text|linebreaksbr }}</div>
+    {% if row.journal %}{% include 'tasks/includes/journal.html' with source=row.source journal=row.journal only %}{% endif %}
     <dl class="task-quick-facts">
         <dt>Тип задачи</dt><dd>{{ row.type_label }}</dd>
         {% if row.source.url %}<dt>Источник</dt><dd><a class="table-link" href="{{ row.source.url }}">{{ row.source.label }}</a></dd>{% endif %}

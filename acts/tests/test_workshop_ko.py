@@ -1,4 +1,4 @@
-"""КО по цехам: КО МП, КО ЦПиР и (пока без цеха) КО ТР.
+"""КО по цехам: КО МП, КО ЦПиР и КО ТР.
 
 Each workshop КО decides the defects of its own цех and nothing else; an act
 with defects of several цехов waits in `KO_REVIEW` until every defect has a
@@ -82,6 +82,14 @@ class WorkshopKoTests(TestCase):
 
     # ------------------------------------------------------------ rights
 
+    def test_tr_is_offered_with_its_own_ko_role(self):
+        self.assertIn(workshops.TR_SHOP, workshops.WORKSHOP_PROFILES)
+        self.assertIn(workshops.TR_SHOP, ActDefect.Workshop.values)
+        act = self.make_act(workshops.TR_SHOP)
+        self.assertEqual(self.routing_assignees(act), {self.ko_tr.pk, self.ko_general.pk})
+        self.assertFalse(can_apply_ko_decision(act, self.ko_mp))
+        self.assertEqual(self.decide(act, self.ko_tr).status.code, 'TO_ANALYSIS')
+
     def test_each_workshop_ko_decides_only_its_own_defects(self):
         act = self.make_act(workshops.MP_SHOP, workshops.PIR_SHOP)
         mp, pir = act.defects.order_by('pk')
@@ -115,6 +123,16 @@ class WorkshopKoTests(TestCase):
         self.assertFalse(self.ko_pir.notifications.filter(related_act=act).exists())
 
     # ------------------------------------------------------------ the mixed act
+
+    def test_journal_waits_for_the_last_workshop_and_names_both_masters_once(self):
+        mp = _user('journal_mp', UserProfile.Role.MAS_MP_RL)
+        pir = _user('journal_pir', UserProfile.Role.MAS_PIR)
+        act = self.make_act(workshops.MP_SHOP, workshops.PIR_SHOP)
+        act = self.decide(act, self.ko_mp)
+        self.assertFalse(act.tasks.filter(source_type=Task.SourceType.ACT_JOURNAL).exists())
+        act = self.decide(act, self.ko_pir)
+        task = act.tasks.get(source_type=Task.SourceType.ACT_JOURNAL)
+        self.assertCountEqual(task.assignees.values_list('user_id', flat=True), [mp.pk, pir.pk])
 
     def test_a_mixed_act_moves_to_to_only_after_both_workshops_decided(self):
         act = self.make_act(workshops.MP_SHOP, workshops.PIR_SHOP)
@@ -234,8 +252,3 @@ class RetiredKoRoleTests(TestCase):
         form = UserProfileAdminForm(instance=profile)
 
         self.assertIn(UserProfile.Role.KO, [value for value, _ in form.fields['role'].choices])
-
-    def test_the_tr_workshop_is_a_template_not_offered_in_the_defect_form(self):
-        self.assertNotIn(workshops.TR_SHOP, workshops.WORKSHOP_PROFILES)
-        self.assertIn(workshops.TR_SHOP, workshops.PLANNED_WORKSHOP_PROFILES)
-        self.assertNotIn(workshops.TR_SHOP, ActDefect.Workshop.values)

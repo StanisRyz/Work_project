@@ -1,7 +1,7 @@
 """The dashboard preview of the current user’s open tasks."""
 
 from tasks.permissions import get_visible_tasks_queryset
-from tasks.presentation import describe_task
+from tasks.presentation import describe_task_rows
 
 
 # Keep the registry's permission and assignment scope, but materialize only
@@ -24,6 +24,6 @@ def get_my_active_tasks(user, *, due_from=None, due_until=None):
         tasks = tasks.filter(due_date__gte=due_from)
     if due_until is not None:
         tasks = tasks.filter(due_date__lte=due_until)
-    rows = [describe_task(task) for task in tasks[:TASK_LIMIT]]
+    rows = describe_task_rows(tasks[:TASK_LIMIT], user)
     total = tasks.count() if len(rows) == TASK_LIMIT else len(rows)
     return rows, max(total, len(rows))

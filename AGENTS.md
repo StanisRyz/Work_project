@@ -423,10 +423,12 @@ tasks never live inside `acts`.
   `KO_REVIEW` (`send_to_ko()`, `return_to_ko()`), so an earlier round's
   decision never counts; `acts.0030` put acts already in review into round 1.
   Routing, notifications and the «Мои» queue address `ko_roles_for_act()`
-  through `tasks.services.active_users_for_roles()`. «Цех ТР» is a template:
-  `workshops.TR_PROFILE` in `PLANNED_WORKSHOP_PROFILES`, not an
-  `ActDefect.Workshop` choice and not offered by the form — introducing it is
-  the choice plus moving the profile into `WORKSHOP_PROFILES`.
+  through `tasks.services.active_users_for_roles()`.
+  ТР uses the existing КО ТР and Технолог ТР roles. Лаборатория needs named
+  routing before ОТК sends the act. In named mode each of these workshops
+  has a separate decision and analysis pair in `routing.OPTIONAL_ROUTES`.
+  The two lists may stay empty until activation. Once in use, both need
+  active assignees. Existing assignments are never copied to new workshops.
 - New acts have one workshop/supplier: chosen in the first defect, inherited
   by every subsequent defect. Adding is disabled until that choice; the formset
   rejects mismatches. Historical mixed acts keep their existing workshops when
@@ -540,19 +542,17 @@ tasks never live inside `acts`.
   full field set; `PIR_SHOP` («Цех ПиР») collects only workshop, ЗНП, defect
   type, detected date and the two quantities, and two `ActDefect` check
   constraints guard the quantities and the absence of МП-only data on a ПиР row.
-- **РЛ combines decision and analysis.** `workshops.RL_PROFILE` collects ЗНП,
+- **РЛ, Лаборатория and ТР share a field set.** `workshops.RL_PROFILE` collects ЗНП,
   defect type, detected date, quantities and description. The editor uses its
   usual three field groups, two rows each: workshop/ЗНП, type/date, quantities;
   description spans the full width below them. Only its ten reference defect
   types, including OTHER, are offered. The eight new rows are installed by
   references.0006 on upgrade; SIZE_NONCONFORMITY and OTHER are shared bootstrap
-  references. The migration preserves existing reference names and activation. Its `combined_to` metadata means
-  `CREATED_OTK → TO_ANALYSIS → OTK_REVIEW`: «Проработка ТО». Only homogeneous
-  acts use it (`uses_combined_to()`); old mixed acts retain their route.
-  `apply_structured_to_analysis(..., defect_decisions=...)` checks and saves all
-  decisions, quality impact and analysis atomically under the act lock. No
-  standalone КО submission or return to КО is offered for РЛ. ТО can return it
-  to ОТК for correction; ОТК returns it to ТО with a fresh decision round.
+  references. The migration preserves existing reference names and activation.
+  `LAB_PROFILE` and `TR_PROFILE` use the same fields with OTHER alone.
+  All three omit party, operation and МП type, enforced by a shared check.
+  New acts have distinct decision and analysis stages. Only old homogeneous
+  РЛ acts marked `legacy_combined_to` use `uses_combined_to()`.
   `WORKSHOP_TO_ROLES`, `to_workshops()` and `to_roles_for_act()` define scope
   and routing for permissions, tasks, notifications and substitutions.
 - **Frontend workshop behaviour is presentation only.** `static/js/act_create.js`
@@ -635,8 +635,8 @@ tasks never live inside `acts`.
   `cancel_document_tasks()` (a document's round, acknowledgements or review
   withdrawn) and `cancel_board_card_task()` (`boards.services.cancel_card()`).
   A new source gets its own writer there, never a direct status write.
-- **A task's origin is `source_type`, never a nullable relation.** Twelve values
-  exist — `ACT`, `ACT_WORKFLOW`, `ACT_REJECTION`, `ACT_PRINT`, `PROTOCOL_APPROVAL`,
+- **A task's origin is `source_type`, never a nullable relation.** Thirteen values
+  exist — `ACT`, `ACT_WORKFLOW`, `ACT_REJECTION`, `ACT_PRINT`, `ACT_JOURNAL`, `PROTOCOL_APPROVAL`,
   `PROTOCOL_ACTION`, `SMK`, `BUG`, `DOCUMENT_ACK`, `DOCUMENT_APPROVAL`,
   `DOCUMENT_REVIEW`, `BOARD` — and exactly one relation shape is valid for each,
   enforced by `Task.clean()` and by the
@@ -647,7 +647,7 @@ tasks never live inside `acts`.
   | `ACT` | `act`, `root_analysis`, `source_action`, `department` | `protocol`, `protocol_action`, `workflow_stage` |
   | `ACT_WORKFLOW` | `act`, `workflow_stage` | `root_analysis`, `source_action`, `protocol`, `protocol_action`, `individual_assignee` |
   | `ACT_REJECTION` | `act`, `department` | `root_analysis`, `source_action`, `protocol`, `protocol_action`, `individual_assignee`, `workflow_stage` |
-  | `ACT_PRINT` | `act` | `root_analysis`, `source_action`, `protocol`, `protocol_action`, `individual_assignee`, `workflow_stage`; `department` free (its исполнители hold two roles across any departments) |
+  | `ACT_PRINT`, `ACT_JOURNAL` | `act` | `root_analysis`, `source_action`, `protocol`, `protocol_action`, `individual_assignee`, `workflow_stage`; `department` optional |
   | `PROTOCOL_APPROVAL` | `protocol`, `department` | `act`, `root_analysis`, `source_action`, `protocol_action`, `individual_assignee`, `workflow_stage` |
   | `PROTOCOL_ACTION` | `protocol`, `protocol_action`, `department` | `act`, `root_analysis`, `source_action`, `workflow_stage` |
   | `SMK` | `smk_source`, `smk_action`, `department` | `act`, `root_analysis`, `source_action`, `protocol`, `protocol_action`, `workflow_stage` |
@@ -684,7 +684,7 @@ tasks never live inside `acts`.
   `ACT_WORKFLOW` task is a work-queue entry saying which stage the act is
   waiting on. The two never merge: `get_related_tasks()` («Связанные
   мероприятия») lists `acts.selectors.related_task_sources()` — `ACT`,
-  `ACT_REJECTION`, `ACT_PRINT`, never `ACT_WORKFLOW` — and the corrective-action behaviour,
+  `ACT_REJECTION`, `ACT_PRINT`, `ACT_JOURNAL`, never `ACT_WORKFLOW` — and the corrective-action behaviour,
   its split mode and its constraints are untouched.
   `Task.workflow_stage` — `KO_REVIEW`, `TO_ANALYSIS`, `OTK_REVIEW`,
   `OTK_REWORK` — is **persisted**, not read back off `Act.status`: a closed
@@ -724,28 +724,26 @@ tasks never live inside `acts`.
   is only the readable path to the same answer. It is *not* an `ACT` task, but
   it is real work of the act: «Связанные мероприятия» lists it, its «Причина»
   cell reading «Решение КО: запретить использование» instead of a root cause.
-- **`ACT_PRINT` is ordinary executable work from the same КО decision.**
-  «Распечатать акт и передать контроллерам ОТК» (`ACT_PRINT_TASK_TEXT`),
-  created by `tasks.services.ensure_act_print_task()`, called once by
-  `acts/services._ensure_print_task()` inside the successful `KO_REVIEW →
-  TO_ANALYSIS` transition, after the ПДО notice, under the act row lock — a
-  rolled-back decision takes it with it. **One shared task per act, by role,
-  never by department**: `act_print_recipient_roles()` — ОТК plus the мастер
-  of every цех the act has defects in (`MP_SHOP` → `MAS_MP_RL`, `PIR_SHOP` →
-  `MAS_PIR`, `TR_SHOP` → `MAS_TR`) plus the retired `MAS`, which stands for
-  every цех as the retired general КО does; a defect with no workshop, or an
-  act with none, is every цех's — resolved through `active_users_for_roles()`,
-  so a lent role counts. Routing only: none of these roles gains a right.
-  `department` is NULL, the deadline is the next working day, `created_by` the
-  КО user. **At most one open print task per act**: while one is
-  `IN_PROGRESS` a later decision (after ТО → КО) creates nothing; once it is
-  completed a later decision asks for a fresh copy. No database constraint
-  states it — the act row lock serializes the two КО transitions, exactly as
-  for the routing entry. Nobody to print it skips the task and logs it, never
-  blocking the act. Each исполнитель gets `notify_act_print_task_assigned()`
-  (`ACT_PRINT_ASSIGNED`, `TASK`-sourced, keyed `task:<pk>`,
-  `exclude_actor=False`, email-eligible), only on the call that created the
-  task. Listed in «Связанные мероприятия» with «Решение КО» as its «Причина».
+- **`ACT_JOURNAL` records work after the decision.** Existing `ACT_PRINT`
+  tasks retain their history and ordinary task actions. New decisions issue
+  «Занести в журнал запись о решении КО» (`ACT_JOURNAL_TASK_TEXT`) through
+  `acts.services._ensure_journal_task()` and `tasks.services.ensure_act_journal_task()`
+  under the act row lock after every defect has a decision, including old РЛ
+  acts saving decisions with their analysis. `act_master_roles()` routes by
+  workshop (МП and РЛ → `MAS_MP_RL`, ПиР → `MAS_PIR`, ТР → `MAS_TR`, plus
+  the retired `MAS`). Missing workshop or no defects means all master roles.
+  `routing.journal_user_ids()` supplies the named «Журнал · Лаборатория»
+  recipients for Лаборатория only. This optional selection confers no act
+  access. If nobody qualifies the transition succeeds without a journal task.
+  One shared task is due next working day. A repeat decision reuses an open
+  task and may issue a new one after completion. `Task.journal_snapshot`
+  keeps the product, defects, decisions and comments as issued. Only the
+  open task's snapshot is refreshed. Never put this data in `task_text`:
+  the task registry is readable more broadly than acts. The task detail
+  and quick view use `describe_task_rows()` to check act visibility and
+  `tasks/includes/journal.html` to render the same text. Only creation calls
+  `notify_act_journal_task_assigned()` (`ACT_JOURNAL_ASSIGNED`, keyed by
+  `task:<pk>`, `exclude_actor=False`).
 - **`SMK` is ordinary executable work with a source document of its own.** It
   appears in the registry and in `my`, opens as a normal task page, takes
   attachments and is completed by its assignee with the usual execution
@@ -1295,7 +1293,7 @@ tasks never live inside `acts`.
   | --- | --- | --- |
   | act | `ACT_SENT_TO_KO`, `ACT_SENT_TO_TO`, `ACT_SENT_TO_OTK`, `ACT_RETURNED_TO_OTK`, `ACT_RETURNED_TO_KO`, `ACT_RETURNED_TO_TO`, `ACTION_ASSIGNED`, `ACT_APPROVED` | `COMMENT_ADDED` |
   | protocol | `PROTOCOL_APPROVAL_REQUIRED`, `PROTOCOL_RETURNED_FOR_REVISION`, `PROTOCOL_APPROVED` | — |
-  | task | `PROTOCOL_TASK_ASSIGNED`, `ACT_REJECTION_ASSIGNED`, `ACT_PRINT_ASSIGNED`, `TASK_REOPENED`, `SMK_TASK_ASSIGNED`, `BOARD_TASK_ASSIGNED`, `BOARD_CARD_MENTION`, `BOARD_DUE_SOON`, `BOARD_OVERDUE`, `BOARD_UNBLOCKED`, `BOARD_COLUMN_ENTERED` | `BOARD_TASK_CANCELLED`, `BOARD_CARD_COMMENT`, `BOARD_CARD_COMPLETED`, `BOARD_SUBTASKS_DONE`, `BOARD_DUE_CHANGED` (a card withdrawn, a message in its «Обсуждение», a followed card done, «все подзадачи выполнены», «срок перенесён» — nothing new is asked of anybody) |
+  | task | `PROTOCOL_TASK_ASSIGNED`, `ACT_REJECTION_ASSIGNED`, `ACT_PRINT_ASSIGNED`, `ACT_JOURNAL_ASSIGNED`, `TASK_REOPENED`, `SMK_TASK_ASSIGNED`, `BOARD_TASK_ASSIGNED`, `BOARD_CARD_MENTION`, `BOARD_DUE_SOON`, `BOARD_OVERDUE`, `BOARD_UNBLOCKED`, `BOARD_COLUMN_ENTERED` | `BOARD_TASK_CANCELLED`, `BOARD_CARD_COMMENT`, `BOARD_CARD_COMPLETED`, `BOARD_SUBTASKS_DONE`, `BOARD_DUE_CHANGED` (a card withdrawn, a message in its «Обсуждение», a followed card done, «все подзадачи выполнены», «срок перенесён» — nothing new is asked of anybody) |
   | request | `BOARD_REQUEST_NEW`, `BOARD_REQUEST_ACCEPTED`, `BOARD_REQUEST_REJECTED`, `BOARD_REQUEST_DUPLICATE`, `BOARD_REQUEST_DONE` | — |
   | bug | `BUG_REPORTED` | — |
   | document | `DOCUMENT_ACK_REQUIRED`, `DOCUMENT_APPROVAL_REQUIRED`, `DOCUMENT_REVIEW_DUE`, `DOCUMENT_VERSION_RETURNED` | `DOCUMENT_UPDATED` (a subscriber's «новая версия» — information asked for, not a duty) |

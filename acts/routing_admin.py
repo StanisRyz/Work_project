@@ -13,14 +13,16 @@ from realtime.emitters import emit_act_updated
 
 from . import routing
 from .models import Act, ActWorkflowResponsibility, ActWorkflowRouting
-from .permissions import is_act_admin
+from .permissions import is_act_admin, lab_journal_profiles
 
 
 def can_configure_act_routing(user):
     return is_act_admin(user) and user.is_active
 
 
-def eligible_profiles():
+def eligible_profiles(scope=None):
+    if scope == routing.Scope.JOURNAL_LAB:
+        return lab_journal_profiles().select_related('user')
     return UserProfile.objects.filter(is_active=True, user__is_active=True).select_related('user')
 
 
@@ -54,11 +56,21 @@ def save_act_routing(*, actor, enabled, revision, selected):
     profiles = {profile.pk: profile for profile in eligible_profiles().filter(pk__in=profile_ids)}
     if profiles.keys() != profile_ids:
         raise ValidationError('Одного из сотрудников отключили. Выберите активных сотрудников.')
-    missing = [scope.label for scope in routing.Scope if not selected[scope]]
+    journal = selected[routing.Scope.JOURNAL_LAB]
+    if journal and lab_journal_profiles().filter(pk__in=journal).count() != len(journal):
+        raise ValidationError('Для журнала Лаборатории выберите сотрудников с доступом к её актам.')
+    before = set(ActWorkflowResponsibility.objects.values_list('scope', 'profile_id'))
+    # Both lists may stay empty until the workshop starts. Once active,
+    # keep both mandatory, including when a draft is still with ОТК.
+    active = {scope for scope, _ in before} if settings.enabled else set()
+    unused = {routing.Scope.JOURNAL_LAB}
+    for pair in routing.OPTIONAL_ROUTES.values():
+        if not active.intersection(pair) and not any(selected[scope] for scope in pair):
+            unused.update(pair)
+    missing = [scope.label for scope in routing.Scope if scope not in unused and not selected[scope]]
     if enabled and missing:
         raise ValidationError('Назначьте ответственных во всех областях. Остались ' + ', '.join(missing) + '.')
 
-    before = set(ActWorkflowResponsibility.objects.values_list('scope', 'profile_id'))
     after = {(scope, pk) for scope, ids in selected.items() for pk in ids}
     if before == after and settings.enabled == enabled:
         return settings, ''
@@ -123,6 +135,9 @@ def _sync_open_acts(policy, revision, actor):
         raise ValidationError(f'У акта {stray.act.number} есть открытая задача вне текущего маршрута.')
     count = 0
     for act in acts:
+        route_error = routing.missing_route_message(act, policy)
+        if route_error:
+            raise ValidationError(f'Акт {act.number}. {route_error}')
         stage = routing.current_stage(act)
         expected = policy.user_ids(act, stage)
         if not expected:

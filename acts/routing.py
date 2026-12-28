@@ -12,11 +12,23 @@ from .models import ActDefect, ActHistoryEvent, ActWorkflowResponsibility, ActWo
 
 
 Scope = ActWorkflowResponsibility.Scope
-KO_BY_WORKSHOP = {workshops.MP_SHOP: Scope.KO_MP, workshops.PIR_SHOP: Scope.KO_PIR}
+KO_BY_WORKSHOP = {
+    workshops.MP_SHOP: Scope.KO_MP,
+    workshops.PIR_SHOP: Scope.KO_PIR,
+    workshops.LAB_SHOP: Scope.KO_LAB,
+    workshops.TR_SHOP: Scope.KO_TR,
+}
 TO_BY_WORKSHOP = {
     workshops.MP_SHOP: Scope.TO_MP,
     workshops.PIR_SHOP: Scope.TO_PIR,
     workshops.RL_SHOP: Scope.TO_RL,
+    workshops.LAB_SHOP: Scope.TO_LAB,
+    workshops.TR_SHOP: Scope.TO_TR,
+}
+# Existing installations can start each additional route independently.
+OPTIONAL_ROUTES = {
+    code: (KO_BY_WORKSHOP[code], TO_BY_WORKSHOP[code])
+    for code in (workshops.LAB_SHOP, workshops.TR_SHOP)
 }
 STAGE_BY_STATUS = {
     'KO_REVIEW': 'KO_REVIEW',
@@ -55,6 +67,36 @@ def routing_for_act(act):
     if '_named_act_routing' not in act.__dict__:
         act._named_act_routing = load_routing()
     return act._named_act_routing
+
+
+def missing_route_message(act, policy):
+    """Check both stages before sending a draft or rerouting live work."""
+    for code in {defect.workshop for defect in act.defects.all()}:
+        if code not in OPTIONAL_ROUTES:
+            continue
+        if policy is None and code == workshops.TR_SHOP:
+            continue  # ТР already has workshop roles.
+        scopes = OPTIONAL_ROUTES[code]
+        if policy is None or any(not policy.assignees.get(scope) for scope in scopes):
+            label = workshops.get_profile(code).label
+            return (
+                f'Для «{label}» не настроен маршрут. Попросите администратора назначить '
+                'ответственных за решение и анализ и включить именные назначения.'
+            )
+    return ''
+
+
+def journal_user_ids(act):
+    """Additional task assignees only. The journal is not a workflow stage."""
+    if not any(defect.workshop == workshops.LAB_SHOP for defect in act.defects.all()):
+        return set()
+    policy = routing_for_act(act)
+    if not policy:
+        return set()
+    from .permissions import lab_journal_profiles
+
+    assigned = policy.assignees.get(Scope.JOURNAL_LAB, ())
+    return set(lab_journal_profiles().filter(user_id__in=assigned).values_list('user_id', flat=True))
 
 
 def is_returned_otk(act):

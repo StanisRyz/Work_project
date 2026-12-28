@@ -63,9 +63,7 @@ class UserProfile(models.Model):
         # workshop role, but Admin no longer offers it (`RETIRED_ROLES`).
         KO = 'ko', 'КО'
         # КО per workshop: each decides the defects of its own цех only
-        # (`acts.permissions.WORKSHOP_KO_ROLES`). «КО ТР» already exists for the
-        # planned «Цех ТР», whose workshop profile is a template not yet
-        # offered in the defect form, so today it has no defects to decide.
+        # (`acts.permissions.WORKSHOP_KO_ROLES`).
         KO_MP = 'ko_mp', 'КО МП'
         KO_TR = 'ko_tr', 'КО ТР'
         KO_PIR = 'ko_pir', 'КО ЦПиР'

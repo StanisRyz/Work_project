@@ -20,6 +20,8 @@ class TaskAdmin(ReadOnlyAdminMixin, admin.ModelAdmin):
     )
     search_fields = ('task_text', 'act__number', 'assignees__user__username')
     list_filter = ('source_type', 'status', 'department', 'due_date', 'created_at')
+    # Act decisions are displayed only by the permission-checked task views.
+    exclude = ('journal_snapshot',)
     readonly_fields = ('created_at',)
 
     @admin.display(description='Источник')
@@ -30,6 +32,7 @@ class TaskAdmin(ReadOnlyAdminMixin, admin.ModelAdmin):
             Task.SourceType.ACT_WORKFLOW,
             Task.SourceType.ACT_REJECTION,
             Task.SourceType.ACT_PRINT,
+            Task.SourceType.ACT_JOURNAL,
         }:
             return obj.act
         if obj.source_type == Task.SourceType.PROTOCOL_ACTION:

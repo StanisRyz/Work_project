@@ -24,6 +24,8 @@
   <p class="routing-mode">Режим · {% if enabled %}именные назначения{% else %}по ролям{% endif %}</p>
   <p>Назначения действуют для всех актов. Когда именной режим включён, изменения обновляют и открытые задачи.</p>
   <p>Раскройте нужную область и отметьте сотрудников. Можно выбрать нескольких.</p>
+  <p>Для Лаборатории и ТР выберите сотрудников в разделах «Решение» и «Анализ».
+    До запуска каждого маршрута оба его списка можно оставить пустыми.</p>
   <form method="post">
     {% csrf_token %}
     {{ form.revision }}
@@ -32,6 +34,11 @@
     {% for heading, fields in groups %}
       <fieldset class="routing-group">
         <legend>{{ heading }}</legend>
+        {% if heading == 'Запись в журнал' %}
+          <p>Выберите, кто вносит решения по Лаборатории в журнал. Если список пуст,
+            задача по акту Лаборатории не создаётся. Назначение действует только для новых задач
+            и не даёт прав на решение или анализ.</p>
+        {% endif %}
         <div class="routing-scopes">
           {% for field in fields %}
             <details class="routing-scope" data-routing-picker{% if field.errors %} open{% endif %}>
@@ -67,7 +74,7 @@
       </fieldset>
     {% endfor %}
     {% if not enabled %}
-      <p>Для включения режима заполните все области.</p>
+      <p>Для включения режима заполните обязательные области.</p>
       <div class="routing-enable">{{ form.enabled }} {{ form.enabled.label_tag }}{{ form.enabled.errors }}</div>
     {% endif %}
     <div class="submit-row"><input type="submit" value="Сохранить назначения" class="default"></div>

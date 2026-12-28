@@ -220,6 +220,9 @@ def send_to_ko(act, user):
         if not can_send_to_ko(act, user):
             raise ActWorkflowError('Передача акта на решение недоступна для вашей роли или текущего этапа.')
         _require_status(act, 'CREATED_OTK')
+        route_error = routing.missing_route_message(act, routing.routing_for_act(act))
+        if route_error:
+            raise ActWorkflowError(route_error)
         from_status = act.status
         to_status = _get_required_status('KO_REVIEW')
         log_state['act_id'] = act.pk
@@ -387,8 +390,7 @@ def apply_ko_decision(act, user, defect_decisions):
             or defect_decisions,
             user,
         )
-        # ОТК and the мастера цеха print the decided act for the controllers.
-        _ensure_print_task(act, user)
+        _ensure_journal_task(act, user)
     return act
 
 
@@ -476,18 +478,11 @@ def _ensure_rejection_task(act, defect_decisions, user):
     return ensure_act_rejection_task(act, rejected, created_by=user)
 
 
-def _ensure_print_task(act, user):
-    """«Распечатать акт и передать контроллерам ОТК» for the decided act.
+def _ensure_journal_task(act, user):
+    """Both the ordinary and legacy combined routes finish a decision here."""
+    from tasks.services import ensure_act_journal_task
 
-    Every КО decision that moves the act to ТО asks for the paper copy, in the
-    transition's `atomic()` block under the act row lock — a rolled-back
-    decision takes the task with it. Who and how often is
-    `tasks.services.ensure_act_print_task()`'s; nobody to print it is not an
-    error and never blocks the act.
-    """
-    from tasks.services import ensure_act_print_task
-
-    return ensure_act_print_task(act, created_by=user)
+    ensure_act_journal_task(act, created_by=user)
 
 
 def return_to_otk(act, user, return_comment):
@@ -659,7 +654,7 @@ def apply_structured_to_analysis(act, user, analysis_data, *, defect_decisions=N
             act, 'OTK_REVIEW', user, reason='to_analysis_applied'
         )
         if combined:
-            _ensure_print_task(act, user)
+            _ensure_journal_task(act, user)
     return act
 
 
@@ -1205,6 +1200,7 @@ def clear_all_acts():
                 Task.SourceType.ACT_WORKFLOW,
                 Task.SourceType.ACT_REJECTION,
                 Task.SourceType.ACT_PRINT,
+                Task.SourceType.ACT_JOURNAL,
             ]
         ).delete()
         Act.objects.all().delete()

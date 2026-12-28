@@ -7,6 +7,7 @@ from django.test import TransactionTestCase
 
 BEFORE = ('acts', '0032_actworkflowrouting_actworkflowresponsibility')
 AFTER = ('acts', '0033_rl_decision_stage')
+WORKSHOPS = ('acts', '0035_laboratory_journal_assignees')
 
 
 class RlDecisionMigrationTests(TransactionTestCase):
@@ -16,7 +17,7 @@ class RlDecisionMigrationTests(TransactionTestCase):
             executor.migrate([target])
             return MigrationExecutor(connection)._create_project_state(with_applied_migrations=True).apps
 
-        self.addCleanup(move, AFTER)
+        self.addCleanup(move, WORKSHOPS)
         old = move(BEFORE)
         # Task migrations can be later than the oldest Act target. Use the
         # schema snapshot that was actually applied, including other apps.
@@ -86,3 +87,17 @@ class RlDecisionMigrationTests(TransactionTestCase):
         saved_task = new.get_model('tasks', 'Task').objects.get(pk=task.pk)
         self.assertEqual((saved_task.status_id, saved_task.task_text), (task_status.pk, 'Старый текст задания'))
         self.assertTrue(new.get_model('tasks', 'TaskAssignee').objects.filter(task_id=task.pk, user_id=user.pk).exists())
+
+        upgraded = move(WORKSHOPS)
+        settings = upgraded.get_model('acts', 'ActWorkflowRouting').objects.get()
+        self.assertTrue(settings.enabled)
+        self.assertEqual(settings.revision, 8)
+        assignments = upgraded.get_model('acts', 'ActWorkflowResponsibility').objects
+        self.assertEqual(set(assignments.values_list('scope', 'profile_id')),
+                         {('KO_RL', profile.pk), ('TO_RL', profile.pk)})
+        for scope in ('KO_LAB', 'TO_LAB', 'KO_TR', 'TO_TR', 'JOURNAL_LAB'):
+            assignments.create(scope=scope, profile_id=profile.pk)
+        rolled_back = move(AFTER)
+        remaining = rolled_back.get_model('acts', 'ActWorkflowResponsibility').objects
+        self.assertEqual(set(remaining.values_list('scope', 'profile_id')),
+                         {('KO_RL', profile.pk), ('TO_RL', profile.pk)})

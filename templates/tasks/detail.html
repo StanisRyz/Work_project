@@ -7,7 +7,7 @@
 {% if task.smk_design_id %}
 <link rel="stylesheet" href="{% static 'css/protocols.css' %}?v=20261021-125">
 {% endif %}
-<link rel="stylesheet" href="{% static 'css/task_workspace.css' %}?v=3">
+<link rel="stylesheet" href="{% static 'css/task_workspace.css' %}?v=4">
 <link rel="stylesheet" href="{% static 'css/quality_detail_layout.css' %}">
 {% endblock %}
 {% block content_class %}task-workspace-page{% endblock %}
@@ -97,9 +97,10 @@ pill in the heading.
     unnamed source falling through to «Решение протокола» would label an СМК
     measure and a bug report as something they are not.
     {% endcomment %}
-    <span class="task-detail-eyebrow">{% if task.is_act_task %}Корректирующее мероприятие{% elif task.is_act_rejection_task or task.is_act_print_task %}Решение КО{% elif task.smk_design_id %}Несоответствие СМК{% elif task.is_smk_task %}Мероприятие СМК{% elif task.is_bug_task %}Сообщение об ошибке{% else %}Решение протокола{% endif %}</span>
+    <span class="task-detail-eyebrow">{% if task.is_act_task %}Корректирующее мероприятие{% elif task.is_act_rejection_task or task.is_act_print_task or task.is_act_journal_task %}Решение КО{% elif task.smk_design_id %}Несоответствие СМК{% elif task.is_smk_task %}Мероприятие СМК{% elif task.is_bug_task %}Сообщение об ошибке{% else %}Решение протокола{% endif %}</span>
     <div class="task-detail-statement__text user-text" id="task-statement" data-task-statement>{{ task.task_text|linebreaksbr }}</div>
     <button class="task-expand-text" type="button" data-task-expand aria-expanded="false" aria-controls="task-statement" hidden>Показать полностью</button>
+    {% if journal %}{% include 'tasks/includes/journal.html' with source=task_source journal=journal only %}{% endif %}
     {% comment %}
     Корневая причина is context, not the work: folded under the statement and
     keyed on the source type, not merely on the relation being present — a

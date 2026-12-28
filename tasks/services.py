@@ -1178,14 +1178,14 @@ def move_act_workflow_task(act, stage, assignees, *, created_by, reason='stage_c
     return create_act_workflow_task(act, stage, assignees, created_by=created_by)
 
 
-def active_users_for_roles(roles):
-    """Active holders of any of `roles`, each once, in a stable order."""
+def active_users_for_roles(roles, *, extra_user_ids=()):
+    """Active role holders and explicitly named employees, each once in a stable order."""
     from django.contrib.auth import get_user_model
     from django.db.models import Q
 
     from accounts.roles import role_holders_q
 
-    condition = Q(pk__in=[])
+    condition = Q(pk__in=extra_user_ids)
     for role in roles:
         condition |= role_holders_q(role)
     return list(
@@ -1363,23 +1363,13 @@ def ensure_act_rejection_task(act, defects, *, created_by):
     return task
 
 
-# The wording the plant uses for the paper copy of a decided act. The act's
-# number is not repeated in it: «Источник» names and links the act.
-ACT_PRINT_TASK_TEXT = 'Распечатать акт и передать контроллерам ОТК'
-# The paper goes to the controllers the next working day at the latest.
-ACT_PRINT_DUE_WORKING_DAYS = 1
+# «Источник» names and links the act, so the instruction does not repeat its number.
+ACT_JOURNAL_TASK_TEXT = 'Занести в журнал запись о решении КО'
+ACT_JOURNAL_DUE_WORKING_DAYS = 1
 
 
-def act_print_recipient_roles(act):
-    """Who prints the decided act: ОТК, and the мастера of the act's цеха.
-
-    The мастер of each цех the act has defects in — «Цех МП» → «Мастер МП и
-    РЛ», «Цех ПиР» → «Мастер ПиР», «Цех ТР» → «Мастер ТР» — plus the retired
-    «Мастер производства», who still stands for every цех, exactly as the
-    retired general КО still decides every defect. A defect with no workshop,
-    or an act with no defects, is every цех's. Routing only: none of these
-    roles gains a right from being told.
-    """
+def act_master_roles(act):
+    """Match masters to defects. Only old records with no цех mean every цех."""
     from accounts.models import UserProfile
     from acts import workshops
 
@@ -1389,71 +1379,77 @@ def act_print_recipient_roles(act):
         workshops.PIR_SHOP: UserProfile.Role.MAS_PIR,
         workshops.TR_SHOP: UserProfile.Role.MAS_TR,
     }
-    roles = {UserProfile.Role.OTK, UserProfile.Role.MAS}
-    defect_workshops = [defect.workshop for defect in act.defects.all()]
-    if not defect_workshops or any(workshop not in masters for workshop in defect_workshops):
-        roles |= set(masters.values())
+    shops = {defect.workshop for defect in act.defects.all()}
+    if not shops or '' in shops:
+        roles = set(masters.values())
     else:
-        roles |= {masters[workshop] for workshop in defect_workshops}
+        # A workshop with no master role (Лаборатория) must not send work
+        # to unrelated workshops, even when it appears beside a known цех.
+        roles = {masters[shop] for shop in shops if shop in masters}
+    if roles:
+        roles.add(UserProfile.Role.MAS)
     return frozenset(roles)
 
 
-def ensure_act_print_task(act, *, created_by):
-    """«Распечатать акт и передать контроллерам ОТК» once КО has decided.
+def _journal_snapshot(act):
+    """The confirmed act and defect decisions, in the same order as the act."""
+    defects = act.defects.select_related('defect_type').order_by('created_at', 'pk')
+    decisions = [
+        {
+            'workshop': defect.get_workshop_display(),
+            'defect': defect.defect_type.name,
+            'description': defect.description,
+            'decision': defect.get_ko_decision_display(),
+            'comment': defect.ko_comment,
+        }
+        for defect in defects
+    ]
+    if not decisions:  # Older acts have a single decision on the act itself.
+        decisions.append({'decision': act.get_ko_decision_display(), 'comment': act.ko_comment})
+    return {'product': act.nomenclature, 'decisions': decisions}
 
-    Called by `acts/services.apply_ko_decision()` inside the transition's
-    `atomic()` block, under the act row lock, on the call that moves the act
-    from `KO_REVIEW` to `TO_ANALYSIS` — every defect decided. One shared task
-    for the act: every active holder of a role `act_print_recipient_roles()`
-    names — ОТК and the мастера of the act's цеха — is an исполнитель
-    (`active_users_for_roles()`, lent roles included), and whoever prints the
-    act closes it for the rest.
 
-    At most one *open* print task per act. A decision taken again after ТО
-    returned the act to КО asks for a fresh copy only when the previous one was
-    already printed; while it is still open, the same task stands — the act it
-    names is the current one. The act row lock is what makes that check
-    sufficient: two КО transitions of one act cannot run at once, exactly as
-    for the act's routing entry. Nobody holding any of those roles skips the
-    task and logs it — it never blocks the КО decision.
+def ensure_act_journal_task(act, *, created_by):
+    """Issue one shared journal entry when all defects have a decision.
+
+    Both decision routes hold the act lock. A return to КО keeps open work
+    and its original assignees. After completion a fresh decision needs a
+    fresh entry. Historical print tasks are unrelated to this check.
     """
+    from acts.routing import journal_user_ids
     from ecosystem.workdays import add_working_days
+    from notifications.services import notify_act_journal_task_assigned
 
-    if Task.objects.filter(
-        act=act, source_type=Task.SourceType.ACT_PRINT, status__code='IN_PROGRESS',
-    ).exists():
-        log_event(
-            logger,
-            'INFO',
-            'task.act_print_skipped',
-            act_id=_pk_of(act),
-            reason='already_open',
-            outcome='skipped',
-        )
+    current = (
+        Task.objects.select_for_update(of=('self',))
+        .filter(act=act, source_type=Task.SourceType.ACT_JOURNAL, status__code='IN_PROGRESS')
+        .order_by('-pk').first()
+    )
+    if current:
+        snapshot = _journal_snapshot(act)
+        if current.journal_snapshot != snapshot:
+            current.journal_snapshot = snapshot
+            current.save(update_fields=['journal_snapshot', 'updated_at'])
+            emit_task_updated(current, changed_fields=('journal_snapshot',))
         return None
-    recipients = active_users_for_roles(act_print_recipient_roles(act))
+    recipients = active_users_for_roles(act_master_roles(act), extra_user_ids=journal_user_ids(act))
     if not recipients:
         log_event(
-            logger,
-            'INFO',
-            'task.act_print_skipped',
-            act_id=_pk_of(act),
-            reason='no_recipients',
-            outcome='skipped',
+            logger, 'INFO', 'task.act_journal_skipped',
+            act_id=_pk_of(act), reason='no_recipients', outcome='skipped',
         )
         return None
     task = Task(
-        source_type=Task.SourceType.ACT_PRINT,
+        source_type=Task.SourceType.ACT_JOURNAL,
         act=act,
-        task_text=ACT_PRINT_TASK_TEXT,
-        due_date=add_working_days(timezone.localdate(), ACT_PRINT_DUE_WORKING_DAYS),
+        task_text=ACT_JOURNAL_TASK_TEXT,
+        journal_snapshot=_journal_snapshot(act),
+        due_date=add_working_days(timezone.localdate(), ACT_JOURNAL_DUE_WORKING_DAYS),
         created_by=created_by,
         status=_active_status('IN_PROGRESS', 'В работе'),
     )
     task = _save_new_task(task, [user.pk for user in recipients], actor=created_by)
-    from notifications.services import notify_act_print_task_assigned
-
-    notify_act_print_task_assigned(task, created_by, recipients)
+    notify_act_journal_task_assigned(task, created_by, recipients)
     return task
 
 

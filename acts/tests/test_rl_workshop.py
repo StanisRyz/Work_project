@@ -129,7 +129,33 @@ class RlWorkshopTests(TestCase):
         form = ActDefectForm({**data, 'defect_type': DefectType.objects.get(code='DEFORMATION').pk})
         self.assertFalse(form.is_valid())
         self.assertIn('defect_type', form.errors)
-        self.assertNotIn(workshops.TR_SHOP, dict(ActDefect.Workshop.choices))
+
+    def test_lab_and_tr_require_rl_fields_and_only_accept_other(self):
+        other = DefectType.objects.get(code='OTHER')
+        for workshop in (workshops.LAB_SHOP, workshops.TR_SHOP):
+            with self.subTest(workshop=workshop):
+                profile = workshops.get_profile(workshop)
+                self.assertEqual(profile.fields, workshops.RL_PROFILE.fields)
+                self.assertEqual(profile.required_fields, workshops.RL_PROFILE.required_fields)
+                self.assertEqual(profile.defect_type_codes, ('OTHER',))
+                data = {
+                    'workshop': workshop, 'znp_number': '123-4', 'defect_type': other.pk,
+                    'checked_quantity': 10, 'nonconforming_quantity': 2,
+                    'detected_at': timezone.localdate().isoformat(), 'description': 'Описание',
+                    'party_number': '999', 'mp_type': 'OL',
+                    'operation': Operation.objects.get(code='NAVIVKA').pk,
+                }
+                form = ActDefectForm(data)
+                self.assertTrue(form.is_valid(), form.errors)
+                self.assertEqual(form.cleaned_data['party_number'], '')
+                self.assertEqual(form.cleaned_data['mp_type'], '')
+                self.assertIsNone(form.cleaned_data['operation'])
+                self.assertIn('description', ActDefectForm({**data, 'description': ''}).errors)
+                wrong = ActDefectForm({**data, 'defect_type': self.defect_type.pk})
+                self.assertIn('defect_type', wrong.errors)
+                defect = self.make_act(workshop, count=1).defects.get()
+                with self.assertRaises(IntegrityError), transaction.atomic():
+                    ActDefect.objects.filter(pk=defect.pk).update(party_number='1')
 
     def test_database_rejects_mp_only_data_on_rl(self):
         defect = self.make_act().defects.first()
@@ -238,7 +264,9 @@ class RlWorkshopTests(TestCase):
         act = apply_ko_decision(act, self.rl, self.decisions(act))
         self.assertEqual(act.status.code, 'TO_ANALYSIS')
         self.assertEqual(self.routing_ids(act), {self.rl.pk, self.head.pk})
-        self.assertTrue(act.tasks.filter(source_type=Task.SourceType.ACT_PRINT).exists())
+        self.assertFalse(act.tasks.filter(source_type=Task.SourceType.ACT_PRINT).exists())
+        self.assertEqual(act.tasks.get(source_type=Task.SourceType.ACT_JOURNAL).assignees.get().user_id,
+                         self.master.pk)
         decisions = list(act.defects.values_list('ko_round', 'ko_decision_by_id'))
         self.client.force_login(self.head)
         response = self.client.post(reverse('acts:to_analysis', args=[act.pk]), self.payload(act))
@@ -252,7 +280,8 @@ class RlWorkshopTests(TestCase):
         act = return_to_ko(act, self.head, 'Уточнить решение')
         self.assertTrue(all(item.ko_round < act.ko_round for item in act.defects.all()))
         act = apply_ko_decision(act, self.head, self.decisions(act))
-        self.assertEqual(act.tasks.filter(source_type=Task.SourceType.ACT_PRINT).count(), 1)
+        self.assertFalse(act.tasks.filter(source_type=Task.SourceType.ACT_PRINT).exists())
+        self.assertEqual(act.tasks.filter(source_type=Task.SourceType.ACT_JOURNAL).count(), 1)
         act = apply_structured_to_analysis(act, self.rl, self.analysis())
         self.assertEqual(approve_act(act, self.otk).status.code, 'ARCHIVED')
 
@@ -284,9 +313,9 @@ class RlWorkshopTests(TestCase):
             self.assertEqual(form['ko_signature']['name'], self.rl.username)
             self.assertEqual(form['ko_signature']['position'], 'Технолог РЛ')
         self.assertEqual(printed['shared']['to_signature']['position'], 'Технолог РЛ')
-        print_task = act.tasks.get(source_type=Task.SourceType.ACT_PRINT)
-        self.assertEqual(set(print_task.assignees.values_list('user_id', flat=True)),
-                         {self.otk.pk, self.master.pk})
+        journal = act.tasks.get(source_type=Task.SourceType.ACT_JOURNAL)
+        self.assertEqual(journal.assignees.get().user_id, self.master.pk)
+        self.assertFalse(act.tasks.filter(source_type=Task.SourceType.ACT_PRINT).exists())
         act = approve_act(act, self.otk)
         self.assertEqual(act.status.code, 'ARCHIVED')
         self.assertEqual(act.tasks.filter(source_type=Task.SourceType.ACT).count(), 1)
@@ -411,13 +440,14 @@ class RlConcurrentSubmissionTests(TransactionTestCase):
         department = Department.objects.create(code='RL_CONCURRENT', name='ТО')
         users = []
         for name, role in (('rl_concurrent_otk', UserProfile.Role.OTK),
-                           ('rl_concurrent_to', UserProfile.Role.TO_RL)):
+                           ('rl_concurrent_to', UserProfile.Role.TO_RL),
+                           ('rl_concurrent_master', UserProfile.Role.MAS_MP_RL)):
             user = User.objects.create_user(name)
             user.userprofile.role = role
             user.userprofile.department = department
             user.userprofile.save()
             users.append(user)
-        otk, technologist = users
+        otk, technologist, master = users
         act = Act.objects.create(
             created_by=otk, status=ActStatus.objects.get(code='CREATED_OTK'),
             due_date=timezone.localdate(),
@@ -455,4 +485,6 @@ class RlConcurrentSubmissionTests(TransactionTestCase):
         self.assertEqual(act.history_events.filter(event_type='TO_ANALYSIS_APPLIED').count(), 1)
         self.assertEqual(act.tasks.filter(source_type=Task.SourceType.ACT_WORKFLOW,
                                          status__code='IN_PROGRESS').count(), 1)
-        self.assertEqual(act.tasks.filter(source_type=Task.SourceType.ACT_PRINT).count(), 1)
+        self.assertFalse(act.tasks.filter(source_type=Task.SourceType.ACT_PRINT).exists())
+        self.assertEqual(act.tasks.filter(source_type=Task.SourceType.ACT_JOURNAL).count(), 1)
+        self.assertEqual(act.tasks.get(source_type=Task.SourceType.ACT_JOURNAL).assignees.get().user_id, master.pk)
