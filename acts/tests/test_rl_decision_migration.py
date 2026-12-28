@@ -17,7 +17,12 @@ class RlDecisionMigrationTests(TransactionTestCase):
             executor.migrate([target])
             return MigrationExecutor(connection)._create_project_state(with_applied_migrations=True).apps
 
-        self.addCleanup(move, WORKSHOPS)
+        def restore_schema():
+            # Rolling back acts.0033 also unapplies dependent task migrations.
+            executor = MigrationExecutor(connection)
+            executor.migrate(executor.loader.graph.leaf_nodes())
+
+        self.addCleanup(restore_schema)
         old = move(BEFORE)
         # Task migrations can be later than the oldest Act target. Use the
         # schema snapshot that was actually applied, including other apps.
